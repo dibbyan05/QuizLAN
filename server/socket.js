@@ -1,0 +1,310 @@
+import { QuizStatus } from './quizEngine.js';
+
+export function setupSocketIO(io, quizEngine, teamManager) {
+  // Wire up QuizEngine event handlers to broadcast via Socket.IO
+  quizEngine.setEventHandler('onTimerTick', (tickData) => {
+    io.emit('timer_tick', tickData);
+  });
+
+  quizEngine.setEventHandler('onStateChange', (status) => {
+    io.emit('state_change', { status });
+    // Also push fresh host state to host room
+    io.to('host_room').emit('host_state_update', quizEngine.getHostState());
+  });
+
+  quizEngine.setEventHandler('onQuestionStart', (publicQuestion, timerState) => {
+    // Send sanitized question to participants and projector
+    io.to('participants_room').emit('question_start', {
+      question: publicQuestion,
+      timer: timerState
+    });
+    io.to('projector_room').emit('question_start', {
+      question: publicQuestion,
+      timer: timerState
+    });
+
+    // Send complete host question details to host
+    io.to('host_room').emit('host_question_start', {
+      question: quizEngine.getCurrentQuestion(),
+      publicQuestion,
+      timer: timerState
+    });
+  });
+
+  quizEngine.setEventHandler('onQuestionLock', (evaluation) => {
+    // Notify all participants that time is up and answers are locked
+    io.to('participants_room').emit('question_lock', {
+      questionId: evaluation.questionId
+    });
+    io.to('projector_room').emit('question_lock', {
+      questionId: evaluation.questionId,
+      optionDistribution: evaluation.optionDistribution
+    });
+    io.to('host_room').emit('host_question_lock', evaluation);
+  });
+
+  quizEngine.setEventHandler('onAnswerReveal', (evaluation) => {
+    // Broadcast public answer reveal (correct answer index, text, explanation, distribution)
+    const publicReveal = {
+      questionId: evaluation.questionId,
+      correctAnswerIndex: evaluation.correctAnswerIndex,
+      correctAnswerText: evaluation.correctAnswerText,
+      explanation: evaluation.explanation,
+      optionDistribution: evaluation.optionDistribution,
+      leaderboard: teamManager.getAllTeamsSummary()
+    };
+
+    io.to('projector_room').emit('answer_reveal', publicReveal);
+
+    // Send personalized results to each individual team room
+    for (const res of evaluation.results) {
+      io.to(`team_${res.teamId}`).emit('team_question_result', {
+        ...publicReveal,
+        isCorrect: res.isCorrect,
+        pointsEarned: res.pointsEarned,
+        submittedOption: res.submittedOption,
+        newScore: res.newScore
+      });
+    }
+
+    // Host receives full evaluation details
+    io.to('host_room').emit('host_answer_reveal', evaluation);
+  });
+
+  quizEngine.setEventHandler('onQuizEnd', (leaderboard) => {
+    io.emit('quiz_end', { leaderboard });
+    io.to('host_room').emit('host_state_update', quizEngine.getHostState());
+  });
+
+  quizEngine.setEventHandler('onTeamListUpdate', () => {
+    const teams = teamManager.getAllTeamsSummary();
+    const answeredCount = teamManager.getAnsweredCount();
+    const totalConnected = teamManager.getTotalConnectedCount();
+
+    io.to('host_room').emit('team_list_update', {
+      teams,
+      answeredCount,
+      totalConnected
+    });
+    io.to('projector_room').emit('team_list_update', {
+      teams,
+      answeredCount,
+      totalConnected
+    });
+  });
+
+  // Client socket connection handler
+  io.on('connection', (socket) => {
+    // Participant: Team Registration
+    socket.on('register_team', (data, callback) => {
+      const { teamName } = data || {};
+      const result = teamManager.registerTeam(teamName, socket.id);
+
+      if (!result.success) {
+        if (typeof callback === 'function') callback(result);
+        return;
+      }
+
+      const team = result.team;
+      socket.join(`team_${team.id}`);
+      socket.join('participants_room');
+
+      // Trigger team list update
+      quizEngine.events.onTeamListUpdate();
+
+      const response = {
+        success: true,
+        team: {
+          id: team.id,
+          name: team.name,
+          sessionToken: team.sessionToken
+        },
+        state: quizEngine.getParticipantState(team.id)
+      };
+
+      if (typeof callback === 'function') callback(response);
+    });
+
+    // Participant: Reconnect using Session Token
+    socket.on('reconnect_team', (data, callback) => {
+      const { sessionToken } = data || {};
+      const result = teamManager.reconnectTeam(sessionToken, socket.id);
+
+      if (!result.success) {
+        if (typeof callback === 'function') callback(result);
+        return;
+      }
+
+      const team = result.team;
+      socket.join(`team_${team.id}`);
+      socket.join('participants_room');
+
+      quizEngine.events.onTeamListUpdate();
+
+      const response = {
+        success: true,
+        team: {
+          id: team.id,
+          name: team.name,
+          score: team.score,
+          sessionToken: team.sessionToken
+        },
+        state: quizEngine.getParticipantState(team.id)
+      };
+
+      if (typeof callback === 'function') callback(response);
+    });
+
+    // Participant: Submit Answer
+    socket.on('submit_answer', (data, callback) => {
+      const team = teamManager.getTeamBySocketId(socket.id);
+      if (!team) {
+        const err = { success: false, error: 'Team not recognized or session expired.' };
+        if (typeof callback === 'function') callback(err);
+        return;
+      }
+
+      const { optionIndex } = data || {};
+      const result = quizEngine.submitAnswer(team.id, optionIndex);
+
+      if (typeof callback === 'function') callback(result);
+    });
+
+    // Host: Join Host Room & Request State
+    socket.on('host_join', (data, callback) => {
+      socket.join('host_room');
+      const hostState = quizEngine.getHostState();
+      if (typeof callback === 'function') callback({ success: true, state: hostState });
+      socket.emit('host_state_update', hostState);
+    });
+
+    // Host Controls
+    socket.on('host_start_quiz', (data, callback) => {
+      const result = quizEngine.startQuiz();
+      if (typeof callback === 'function') callback(result);
+    });
+
+    socket.on('host_start_question', (data, callback) => {
+      const index = data && data.index !== undefined ? data.index : quizEngine.currentQuestionIndex;
+      const result = quizEngine.startQuestion(index);
+      if (typeof callback === 'function') callback(result);
+    });
+
+    socket.on('host_lock_question', (data, callback) => {
+      const result = quizEngine.lockQuestion();
+      if (typeof callback === 'function') callback(result);
+    });
+
+    socket.on('host_reveal_answer', (data, callback) => {
+      const result = quizEngine.revealAnswer();
+      if (typeof callback === 'function') callback(result);
+    });
+
+    socket.on('host_next_question', (data, callback) => {
+      const result = quizEngine.nextQuestion();
+      if (typeof callback === 'function') callback(result);
+    });
+
+    socket.on('host_prev_question', (data, callback) => {
+      const result = quizEngine.prevQuestion();
+      if (typeof callback === 'function') callback(result);
+    });
+
+    socket.on('host_skip_question', (data, callback) => {
+      const result = quizEngine.skipQuestion();
+      if (typeof callback === 'function') callback(result);
+    });
+
+    socket.on('host_pause_quiz', (data, callback) => {
+      const result = quizEngine.pauseQuiz();
+      if (typeof callback === 'function') callback(result);
+    });
+
+    socket.on('host_resume_quiz', (data, callback) => {
+      const result = quizEngine.resumeQuiz();
+      if (typeof callback === 'function') callback(result);
+    });
+
+    socket.on('host_end_quiz', (data, callback) => {
+      const result = quizEngine.endQuiz();
+      if (typeof callback === 'function') callback(result);
+    });
+
+    socket.on('host_reset_quiz', (data, callback) => {
+      const result = quizEngine.resetQuiz();
+      if (typeof callback === 'function') callback(result);
+    });
+
+    socket.on('host_toggle_registration', (data, callback) => {
+      const locked = Boolean(data && data.locked);
+      teamManager.registrationLocked = locked;
+      io.to('host_room').emit('host_state_update', quizEngine.getHostState());
+      if (typeof callback === 'function') callback({ success: true, locked });
+    });
+
+    socket.on('host_kick_team', (data, callback) => {
+      const { teamId } = data || {};
+      const team = teamManager.getTeamById(teamId);
+      if (team && team.socketId) {
+        io.to(team.socketId).emit('team_kicked', { message: 'You have been removed by the host.' });
+      }
+      const success = teamManager.removeTeam(teamId);
+      quizEngine.events.onTeamListUpdate();
+      if (typeof callback === 'function') callback({ success });
+    });
+
+    socket.on('host_adjust_score', (data, callback) => {
+      const { teamId, delta } = data || {};
+      const team = teamManager.getTeamById(teamId);
+      if (team) {
+        team.score += Number(delta) || 0;
+        quizEngine.events.onTeamListUpdate();
+        io.to(`team_${team.id}`).emit('score_adjusted', { score: team.score });
+        if (typeof callback === 'function') callback({ success: true, newScore: team.score });
+      } else {
+        if (typeof callback === 'function') callback({ success: false, error: 'Team not found' });
+      }
+    });
+
+    socket.on('host_update_settings', (data, callback) => {
+      const { settings } = data || {};
+      const updated = quizEngine.updateSettings(settings || {});
+      io.to('host_room').emit('host_state_update', quizEngine.getHostState());
+      if (typeof callback === 'function') callback({ success: true, settings: updated });
+    });
+
+    // Projector: Join Projector Room & Request Public State
+    socket.on('projector_join', (data, callback) => {
+      socket.join('projector_room');
+      const projectorState = {
+        status: quizEngine.status,
+        quizTitle: quizEngine.quizData ? quizEngine.quizData.title : 'QuizLAN',
+        currentQuestionIndex: quizEngine.currentQuestionIndex,
+        totalQuestions: quizEngine.quizData ? quizEngine.quizData.questions.length : 0,
+        question: quizEngine.getPublicQuestion(),
+        timer: quizEngine.timer.getState(),
+        teams: teamManager.getAllTeamsSummary(),
+        answeredCount: teamManager.getAnsweredCount(),
+        totalTeams: teamManager.teams.size,
+        evaluation: quizEngine.currentEvaluation ? {
+          questionId: quizEngine.currentEvaluation.questionId,
+          correctAnswerIndex: quizEngine.currentEvaluation.correctAnswerIndex,
+          correctAnswerText: quizEngine.currentEvaluation.correctAnswerText,
+          explanation: quizEngine.currentEvaluation.explanation,
+          optionDistribution: quizEngine.currentEvaluation.optionDistribution
+        } : null
+      };
+
+      if (typeof callback === 'function') callback({ success: true, state: projectorState });
+      socket.emit('projector_state_update', projectorState);
+    });
+
+    // Handle Disconnect
+    socket.on('disconnect', () => {
+      const disconnectedTeam = teamManager.handleDisconnect(socket.id);
+      if (disconnectedTeam) {
+        quizEngine.events.onTeamListUpdate();
+      }
+    });
+  });
+}

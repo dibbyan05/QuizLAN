@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>QuizLAN - Participant</title>
+  <link rel="stylesheet" href="/css/common.css">
+  <link rel="stylesheet" href="/participant/participant.css">
+</head>
+<body>
+  <div class="participant-app">
+    <!-- Top Header (shown once registered) -->
+    <header class="participant-header glass-panel" id="headerBar" style="display: none;">
+      <div class="team-badge-group">
+        <span class="team-id-pill" id="headerTeamId">T01</span>
+        <span class="team-name-text" id="headerTeamName">Team Name</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <span class="team-score-badge" id="headerTeamScore">0 PTS</span>
+        <button id="soundToggleBtn" class="button button-quiet" style="min-height: 34px; padding: 0 10px;" title="Toggle Sound">
+          <span id="soundIcon"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- SECTION 1: JOIN / REGISTER -->
+    <section id="joinSection" class="glass-panel" style="padding: 36px 24px; margin-top: 20px;">
+      <div style="text-align: center; margin-bottom: 28px;">
+        <img
+          class="participant-join-logo"
+          src="/css/Connected%20Q%20Network%20Logo.png"
+          alt="QuizLAN connected network logo"
+        >
+        <div class="badge badge-cyan" style="margin-bottom: 12px; margin-top: 12px;">QuizLAN Competition</div>
+        <h1 style="font-size: 1.8rem; font-weight: 800; margin-bottom: 8px;">
+          Join as a <span class="text-gradient">Team</span>
+        </h1>
+        <p style="color: var(--text-muted); font-size: 0.95rem;">
+          One device per team. Enter your team name to enter the competition lobby.
+        </p>
+      </div>
+
+      <form id="joinForm" onsubmit="handleTeamRegister(event)">
+        <div style="margin-bottom: 20px;">
+          <label style="display: block; font-size: 0.85rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; margin-bottom: 8px;">
+            Team Name
+          </label>
+          <input 
+            type="text" 
+            id="teamNameInput" 
+            class="input-field" 
+            placeholder="e.g., Tech Titans, Circuit Breakers" 
+            required 
+            maxlength="30"
+            autocomplete="off"
+            autofocus
+          >
+        </div>
+
+        <button type="submit" id="joinBtn" class="btn btn-primary" style="width: 100%; padding: 14px; font-size: 1.05rem;">
+          Join Competition →
+        </button>
+      </form>
+
+      <div id="joinErrorMsg" style="display: none; margin-top: 16px; padding: 12px; background: rgba(244, 63, 94, 0.15); border: 1px solid rgba(244, 63, 94, 0.3); border-radius: var(--radius-md); color: #fb7185; font-size: 0.9rem; text-align: center;">
+      </div>
+    </section>
+
+    <!-- SECTION 2: WAITING ROOM -->
+    <section id="waitingSection" class="waiting-screen glass-panel" style="display: none;">
+      <div class="radar-spinner"></div>
+      <div class="badge badge-green" style="margin-bottom: 12px;">
+        <span class="status-dot online"></span> Connected to Quiz Master
+      </div>
+      <h2 style="font-size: 1.6rem; font-weight: 800; margin-bottom: 8px;" id="waitingTeamTitle">
+        Ready for Battle!
+      </h2>
+      <p style="color: var(--text-muted); font-size: 1rem; max-width: 380px; margin: 0 auto 24px;">
+        Waiting for the Quiz Master to start the competition. Keep this screen open!
+      </p>
+      <div style="background: #edf1ff; border: 1px solid #d9e2ff; border-radius: 14px; padding: 16px 28px; display: inline-block;">
+        <span style="font-size: 0.82rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; display: block; font-weight: 700;">Assigned Team ID</span>
+        <strong style="font-family: 'JetBrains Mono', monospace; font-size: 2rem; color: var(--primary);" id="waitingTeamIdBadge">T01</strong>
+      </div>
+    </section>
+
+    <!-- SECTION 3: QUESTION & TIMER -->
+    <section id="questionSection" style="display: none;">
+      <!-- Timer -->
+      <div class="timer-container">
+        <div class="timer-circle" id="timerCircle">
+          <svg viewBox="0 0 100 100">
+            <circle class="bg-circle" cx="50" cy="50" r="44"></circle>
+            <circle class="progress-circle" id="timerProgress" cx="50" cy="50" r="44" stroke-dasharray="276.46" stroke-dashoffset="0"></circle>
+          </svg>
+          <div class="timer-number" id="timerSeconds">15</div>
+        </div>
+      </div>
+
+      <!-- Question Card -->
+      <div class="question-card">
+        <div class="question-meta">
+          <span class="badge badge-purple" id="questionCategory">General</span>
+          <div style="display: flex; gap: 8px;">
+            <span class="badge badge-cyan" id="questionNumberBadge">Q1 / 10</span>
+            <span class="badge badge-green" id="questionMarksBadge">+10 PTS</span>
+          </div>
+        </div>
+        <p class="question-text" id="questionText">
+          Loading question text...
+        </p>
+      </div>
+
+      <!-- Options List -->
+      <div class="options-grid" id="optionsContainer">
+        <!-- Dynamically rendered options A, B, C, D -->
+      </div>
+
+      <!-- Status Bar -->
+      <div id="submissionStatus" class="submission-status" style="display: none;">
+        Answer submitted ✓
+      </div>
+    </section>
+
+    <!-- SECTION 4: ANSWER REVEAL / QUESTION RESULT -->
+    <section id="revealSection" class="glass-panel" style="padding: 24px; display: none;">
+      <div id="revealResultBanner" class="result-banner">
+        <h3 id="revealStatusTitle" style="font-size: 1.4rem; font-weight: 800; margin-bottom: 6px;">Correct</h3>
+        <p id="revealStatusSub" style="font-size: 1rem; color: var(--text-main);">+10 Points Earned</p>
+      </div>
+
+      <div style="margin-bottom: 16px;">
+        <span style="font-size: 0.8rem; text-transform: uppercase; color: var(--muted); font-weight: 700; letter-spacing: 0.05em; display: block; margin-bottom: 6px;">Correct Answer</span>
+        <div id="revealCorrectText" style="padding: 12px 16px; background: #effaf6; border: 1px solid #c7ece0; border-radius: 12px; color: var(--success); font-weight: 700;">
+          Option C
+        </div>
+      </div>
+
+      <div id="revealExplanationBox" style="margin-bottom: 20px; display: none;">
+        <span style="font-size: 0.8rem; text-transform: uppercase; color: var(--muted); font-weight: 700; letter-spacing: 0.05em; display: block; margin-bottom: 6px;">Explanation</span>
+        <p id="revealExplanationText" style="font-size: 0.95rem; color: var(--muted); line-height: 1.5;"></p>
+      </div>
+
+      <div style="text-align: center; color: var(--muted); font-size: 0.9rem;">
+        Next question starting soon...
+      </div>
+    </section>
+
+    <!-- SECTION 5: QUIZ ENDED / PODIUM -->
+    <section id="endedSection" class="glass-panel" style="padding: 32px 20px; text-align: center; display: none;">
+      <div class="badge badge-yellow" style="margin-bottom: 12px;">Competition Completed</div>
+      <h1 style="font-size: 2rem; font-weight: 800; margin-bottom: 6px;">
+        Final <span class="text-gold">Standings</span>
+      </h1>
+      <p style="color: var(--muted); font-size: 0.95rem; margin-bottom: 24px;">
+        Here are the official results from the Quiz Master.
+      </p>
+
+      <div style="background: #f8fafd; border: 1px solid var(--line); border-radius: 16px; padding: 22px; margin-bottom: 24px;">
+        <div style="font-size: 0.82rem; text-transform: uppercase; color: var(--muted); font-weight: 700; margin-bottom: 4px;">Your Final Rank</div>
+        <div id="finalRankDisplay" style="font-size: 2.2rem; font-weight: 800; color: var(--primary);">2nd Place</div>
+        <div id="finalScoreDisplay" style="font-size: 1.1rem; color: var(--ink); font-weight: 700; margin-top: 4px;">70 Points</div>
+      </div>
+
+      <div style="text-align: left;">
+        <h4 style="font-size: 0.9rem; text-transform: uppercase; color: var(--text-dim); letter-spacing: 0.05em; margin-bottom: 12px;">Top Teams</h4>
+        <div id="finalLeaderboardList" style="display: flex; flex-direction: column; gap: 8px;">
+          <!-- Dynamically populated leaderboard -->
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <footer class="footer">
+    <p>— A Dib's Product</p>
+  </footer>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/icons.js"></script>
+  <script src="/js/audio.js"></script>
+  <script src="/participant/participant.js"></script>
+</body>
+</html>

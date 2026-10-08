@@ -1,0 +1,587 @@
+// Quiz Master Host Dashboard Logic
+const socket = io();
+
+let hostState = null;
+let currentTimerDuration = 15;
+
+// DOM Elements
+const hostStatusBadge = document.getElementById('hostStatusBadge');
+const soundToggleBtn = document.getElementById('soundToggleBtn');
+
+const lobbyView = document.getElementById('lobbyView');
+const lobbyQuizTitle = document.getElementById('lobbyQuizTitle');
+const lobbyQuizDesc = document.getElementById('lobbyQuizDesc');
+const lobbyTeamCount = document.getElementById('lobbyTeamCount');
+const startQuizBtn = document.getElementById('startQuizBtn');
+
+const questionView = document.getElementById('questionView');
+const monitorCategory = document.getElementById('monitorCategory');
+const monitorQuestionNumber = document.getElementById('monitorQuestionNumber');
+const monitorMarks = document.getElementById('monitorMarks');
+const hostTimerDisplay = document.getElementById('hostTimerDisplay');
+const monitorQuestionText = document.getElementById('monitorQuestionText');
+const hostOptionsContainer = document.getElementById('hostOptionsContainer');
+const submissionCountText = document.getElementById('submissionCountText');
+const submissionBarFill = document.getElementById('submissionBarFill');
+const pauseResumeBtn = document.getElementById('pauseResumeBtn');
+
+const finishedView = document.getElementById('finishedView');
+
+const statTotalTeams = document.getElementById('statTotalTeams');
+const statConnectedTeams = document.getElementById('statConnectedTeams');
+const statAnsweredTeams = document.getElementById('statAnsweredTeams');
+const lockRegCheckbox = document.getElementById('lockRegCheckbox');
+const teamsTableBody = document.getElementById('teamsTableBody');
+
+// Modals
+const qrModal = document.getElementById('qrModal');
+const modalQrImg = document.getElementById('modalQrImg');
+const modalJoinUrl = document.getElementById('modalJoinUrl');
+
+const quizModal = document.getElementById('quizModal');
+const quizListContainer = document.getElementById('quizListContainer');
+const quizFileInput = document.getElementById('quizFileInput');
+
+const settingsModal = document.getElementById('settingsModal');
+const settingAllowChange = document.getElementById('settingAllowChange');
+const settingAutoAdvance = document.getElementById('settingAutoAdvance');
+const settingAutoReveal = document.getElementById('settingAutoReveal');
+const settingNegativeMarking = document.getElementById('settingNegativeMarking');
+
+// Icon initialization
+function initHostIcons() {
+  if (!window.QuizIcons) return;
+  const setIcon = (id, icon, size = 16) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = QuizIcons.get(icon, size);
+  };
+
+  setIcon('iconQr', 'qr', 15);
+  setIcon('iconQuizzes', 'folder', 15);
+  setIcon('iconRules', 'settings', 15);
+  setIcon('iconExport', 'download', 15);
+  setIcon('iconStartPlay', 'play', 18);
+  setIcon('iconPauseState', 'pause', 15);
+  setIcon('iconLockAction', 'lock', 15);
+  setIcon('iconRevealAction', 'eye', 15);
+  setIcon('iconSkipAction', 'skip', 15);
+  setIcon('iconNextAction', 'arrowRight', 15);
+  setIcon('iconEndAction', 'stop', 15);
+  setIcon('iconProjView', 'display', 15);
+  setIcon('iconDownloadRes', 'download', 15);
+  setIcon('iconReset', 'rotate', 15);
+  setIcon('iconTeamsHeader', 'users', 18);
+  setIcon('iconModalQr', 'qr', 20);
+  setIcon('iconModalQuiz', 'folder', 20);
+  setIcon('iconModalRules', 'settings', 20);
+}
+
+function updateHostSoundIcon() {
+  const isMuted = window.quizAudio.isMuted();
+  const el = document.getElementById('hostSoundIcon');
+  if (el && window.QuizIcons) {
+    el.innerHTML = isMuted ? QuizIcons.get('volumeX', 16) : QuizIcons.get('volume', 16);
+  }
+}
+
+// Sound Toggle
+soundToggleBtn.addEventListener('click', () => {
+  window.quizAudio.toggleMute();
+  updateHostSoundIcon();
+});
+
+window.addEventListener('DOMContentLoaded', () => {
+  initHostIcons();
+  updateHostSoundIcon();
+});
+
+// Initialize on Connect
+socket.on('connect', () => {
+  socket.emit('host_join', {}, (res) => {
+    if (res && res.success) {
+      applyHostState(res.state);
+    }
+  });
+});
+
+socket.on('host_state_update', (state) => {
+  applyHostState(state);
+});
+
+socket.on('timer_tick', (data) => {
+  updateHostTimer(data.remainingSec, data.durationSec);
+});
+
+socket.on('team_list_update', (data) => {
+  if (hostState) {
+    hostState.teams = data.teams;
+    hostState.answeredCount = data.answeredCount;
+    hostState.connectedTeams = data.totalConnected;
+    renderTeamsRoster(data.teams);
+    updateSubmissionProgress();
+  }
+});
+
+socket.on('host_question_start', (data) => {
+  if (hostState) {
+    hostState.currentQuestion = data.question;
+    hostState.status = 'QUESTION_ACTIVE';
+    hostState.evaluation = null;
+    applyHostState(hostState);
+  }
+});
+
+socket.on('host_question_lock', (evaluation) => {
+  if (hostState) {
+    hostState.status = 'QUESTION_LOCKED';
+    hostState.evaluation = evaluation;
+    applyHostState(hostState);
+  }
+});
+
+socket.on('host_answer_reveal', (evaluation) => {
+  if (hostState) {
+    hostState.status = 'QUESTION_REVEAL';
+    hostState.evaluation = evaluation;
+    applyHostState(hostState);
+  }
+});
+
+// Apply Central State
+function applyHostState(state) {
+  if (!state) return;
+  hostState = state;
+
+  updateStatusBadge(state.status);
+
+  // Update Settings in Modal
+  if (state.settings) {
+    settingAllowChange.checked = Boolean(state.settings.allowChangeAnswer);
+    settingAutoAdvance.checked = Boolean(state.settings.autoAdvance);
+    settingAutoReveal.checked = Boolean(state.settings.autoReveal);
+    settingNegativeMarking.value = state.settings.negativeMarking || 0;
+  }
+
+  // Manage Views
+  if (state.status === 'LOBBY') {
+    lobbyView.style.display = 'block';
+    questionView.style.display = 'none';
+    finishedView.style.display = 'none';
+
+    lobbyQuizTitle.textContent = state.quizTitle || 'QuizLAN';
+    lobbyQuizDesc.textContent = state.quizDescription || 'Waiting to start...';
+    lobbyTeamCount.textContent = state.teams ? state.teams.length : 0;
+    startQuizBtn.disabled = !state.teams || state.teams.length === 0;
+  } else if (state.status === 'QUIZ_ENDED') {
+    lobbyView.style.display = 'none';
+    questionView.style.display = 'none';
+    finishedView.style.display = 'block';
+  } else {
+    // Active / Locked / Reveal / Paused
+    lobbyView.style.display = 'none';
+    questionView.style.display = 'block';
+    finishedView.style.display = 'none';
+
+    if (state.currentQuestion) {
+      renderHostQuestion(state.currentQuestion, state.status, state.evaluation);
+    }
+
+    if (state.timer) {
+      updateHostTimer(state.timer.remainingSec, state.timer.durationSec);
+    }
+
+    const pauseBtnText = document.getElementById('pauseBtnText');
+    const iconPauseState = document.getElementById('iconPauseState');
+    if (pauseBtnText && iconPauseState && window.QuizIcons) {
+      if (state.status === 'PAUSED') {
+        pauseBtnText.textContent = 'Resume Timer';
+        iconPauseState.innerHTML = QuizIcons.get('play', 15);
+      } else {
+        pauseBtnText.textContent = 'Pause Timer';
+        iconPauseState.innerHTML = QuizIcons.get('pause', 15);
+      }
+    }
+  }
+
+  // Render Roster & Stats
+  renderTeamsRoster(state.teams || []);
+  updateSubmissionProgress();
+}
+
+function updateStatusBadge(status) {
+  hostStatusBadge.textContent = status;
+  hostStatusBadge.className = 'host-status-badge';
+
+  switch (status) {
+    case 'LOBBY': hostStatusBadge.classList.add('status-lobby'); break;
+    case 'QUESTION_ACTIVE': hostStatusBadge.classList.add('status-active'); break;
+    case 'QUESTION_LOCKED': hostStatusBadge.classList.add('status-locked'); break;
+    case 'QUESTION_REVEAL': hostStatusBadge.classList.add('status-active'); break;
+    case 'PAUSED': hostStatusBadge.classList.add('status-paused'); break;
+    case 'QUIZ_ENDED': hostStatusBadge.classList.add('status-ended'); break;
+    default: hostStatusBadge.classList.add('status-lobby');
+  }
+}
+
+function renderHostQuestion(q, status, evaluation) {
+  monitorCategory.textContent = q.category || 'General';
+  monitorQuestionNumber.textContent = `Q${hostState.currentQuestionIndex + 1} / ${hostState.totalQuestions}`;
+  monitorMarks.textContent = `+${q.marks || 10} PTS`;
+  monitorQuestionText.textContent = q.question;
+
+  hostOptionsContainer.innerHTML = '';
+  const letters = ['A', 'B', 'C', 'D'];
+  const isTimeOver = (status === 'QUESTION_LOCKED' || status === 'QUESTION_REVEAL' || status === 'QUIZ_ENDED');
+
+  q.options.forEach((optText, index) => {
+    const isCorrect = index === q.correctAnswer;
+    const showCorrect = isCorrect && isTimeOver;
+    const item = document.createElement('div');
+    item.className = `host-option-item ${showCorrect ? 'is-correct' : ''}`;
+
+    // Distribution count if revealed or locked
+    let countBadge = '';
+    if (isTimeOver && evaluation && evaluation.optionDistribution && evaluation.optionDistribution[index] !== undefined) {
+      const count = evaluation.optionDistribution[index];
+      countBadge = `<span class="badge badge-cyan">${count} team${count === 1 ? '' : 's'}</span>`;
+    }
+
+    item.innerHTML = `
+      <div style="display: flex; align-items: center; gap: 12px; flex: 1;">
+        <span class="host-option-pill opt-pill-${index}">${letters[index]}</span>
+        <span style="font-weight: 600; font-size: 1rem; color: var(--ink);">${escapeHtml(optText)}</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px;">
+        ${countBadge}
+        ${showCorrect ? `<span class="badge badge-green">${window.QuizIcons ? QuizIcons.get('check', 12) : ''} CORRECT ANSWER</span>` : ''}
+      </div>
+    `;
+
+    hostOptionsContainer.appendChild(item);
+  });
+}
+
+function updateHostTimer(remainingSec, totalSec) {
+  hostTimerDisplay.textContent = remainingSec;
+  if (remainingSec <= 3 && remainingSec > 0) {
+    hostTimerDisplay.classList.add('warning');
+  } else {
+    hostTimerDisplay.classList.remove('warning');
+  }
+}
+
+function updateSubmissionProgress() {
+  if (!hostState || !hostState.teams) return;
+  const total = hostState.teams.length;
+  const answered = hostState.answeredCount || 0;
+  const percent = total > 0 ? Math.round((answered / total) * 100) : 0;
+
+  submissionCountText.textContent = `${answered} / ${total} (${percent}%)`;
+  submissionBarFill.style.width = `${percent}%`;
+
+  statTotalTeams.textContent = total;
+  statConnectedTeams.textContent = hostState.connectedTeams || 0;
+  statAnsweredTeams.textContent = answered;
+}
+
+function renderTeamsRoster(teams) {
+  if (!teams || teams.length === 0) {
+    teamsTableBody.innerHTML = `
+      <tr>
+        <td colspan="6" style="text-align: center; color: var(--text-dim); padding: 30px;">
+          No teams registered yet. Share the local Wi-Fi link!
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  teamsTableBody.innerHTML = '';
+  const letters = ['A', 'B', 'C', 'D'];
+  const currentStatus = hostState ? hostState.status : 'LOBBY';
+  const isTimeOver = (currentStatus === 'QUESTION_LOCKED' || currentStatus === 'QUESTION_REVEAL' || currentStatus === 'QUIZ_ENDED');
+
+  const correctIdx = hostState && hostState.currentQuestion
+    ? hostState.currentQuestion.correctAnswer
+    : (hostState && hostState.evaluation ? hostState.evaluation.correctAnswerIndex : null);
+
+  teams.forEach((t) => {
+    const tr = document.createElement('tr');
+
+    // Status column: ON = online, OFF = offline
+    const statusCell = t.connected
+      ? '<span class="badge badge-green" style="font-weight: 800; font-size: 0.75rem; letter-spacing: 0.05em; padding: 3px 8px;">ON</span>'
+      : '<span class="badge badge-red" style="font-weight: 800; font-size: 0.75rem; letter-spacing: 0.05em; padding: 3px 8px;">OFF</span>';
+
+    // Team evaluation if available
+    const teamEval = (hostState && hostState.evaluation && hostState.evaluation.results)
+      ? hostState.evaluation.results.find((r) => r.teamId === t.id)
+      : null;
+
+    let answerCell = '';
+    if (currentStatus === 'LOBBY') {
+      answerCell = '<span style="color: var(--muted); font-size: 0.82rem;">-</span>';
+    } else if (!isTimeOver) {
+      // Question is active / paused: show pending or the selected option letter
+      if (t.hasAnswered) {
+        const optLetter = (t.answeredOption !== null && t.answeredOption !== undefined && letters[t.answeredOption])
+          ? letters[t.answeredOption]
+          : '—';
+        answerCell = `<span class="badge badge-cyan" style="font-weight: 600;">${optLetter}</span>`;
+      } else {
+        answerCell = '<span style="color: var(--muted); font-size: 0.82rem; font-weight: 600;">Pending</span>';
+      }
+    } else {
+      // Time is over: evaluate answer
+      const hasAnswered = t.hasAnswered || (teamEval && teamEval.answered);
+      const optIndex = (t.answeredOption !== null && t.answeredOption !== undefined)
+        ? t.answeredOption
+        : (teamEval ? teamEval.submittedOption : null);
+
+      if (!hasAnswered || optIndex === null || optIndex === undefined) {
+        // No answer submitted -> NA (no score deducted or increased)
+        answerCell = '<span class="badge" style="background: #f1f4f8; color: var(--muted); border: 1px solid var(--line); font-weight: 800; padding: 3px 8px;">NA</span>';
+      } else {
+        const optLetter = letters[optIndex] || 'A';
+        const isCorrect = teamEval ? teamEval.isCorrect : (correctIdx !== null && optIndex === correctIdx);
+        const status = isCorrect ? 'Correct' : 'Wrong';
+        const statusClass = isCorrect ? 'badge-green' : 'badge-red';
+
+        answerCell = `<span class="badge ${statusClass}" style="font-weight: 700;">${optLetter} • ${status}</span>`;
+      }
+    }
+
+    tr.innerHTML = `
+      <td style="font-family: 'JetBrains Mono', monospace; font-weight: 700;">#${t.rank}</td>
+      <td>
+        <strong style="color: var(--ink); display: block;">${escapeHtml(t.name)}</strong>
+        <span style="font-size: 0.75rem; color: var(--muted);">${t.id}</span>
+      </td>
+      <td>${statusCell}</td>
+      <td>${answerCell}</td>
+      <td style="font-family: 'JetBrains Mono', monospace; font-weight: 800; color: var(--primary);">
+        ${t.score}
+      </td>
+      <td>
+        <div style="display: flex; gap: 4px;">
+          <button class="button button-secondary" onclick="adjustScore('${t.id}', 10)" style="min-height: 28px; padding: 0 8px; font-size: 0.75rem;" title="Award +10">+10</button>
+          <button class="button button-secondary" onclick="adjustScore('${t.id}', -5)" style="min-height: 28px; padding: 0 8px; font-size: 0.75rem;" title="Deduct -5">-5</button>
+          <button class="button button-danger" onclick="kickTeam('${t.id}')" style="min-height: 28px; padding: 0 8px; font-size: 0.75rem;" title="Remove Team">${window.QuizIcons ? QuizIcons.get('x', 12) : 'x'}</button>
+        </div>
+      </td>
+    `;
+
+    teamsTableBody.appendChild(tr);
+  });
+}
+
+// Host Action Controls
+function startQuiz() {
+  socket.emit('host_start_quiz', {}, (res) => {
+    if (!res || !res.success) {
+      alert(res?.error || 'Failed to start quiz');
+    }
+  });
+}
+
+function togglePause() {
+  if (!hostState) return;
+  if (hostState.status === 'PAUSED') {
+    socket.emit('host_resume_quiz');
+  } else {
+    socket.emit('host_pause_quiz');
+  }
+}
+
+function lockQuestionNow() {
+  socket.emit('host_lock_question');
+}
+
+function revealAnswerNow() {
+  socket.emit('host_reveal_answer');
+}
+
+function nextQuestionNow() {
+  socket.emit('host_next_question');
+}
+
+function skipQuestionNow() {
+  if (confirm('Skip this question for all teams?')) {
+    socket.emit('host_skip_question');
+  }
+}
+
+function confirmEndQuiz() {
+  if (confirm('Are you sure you want to conclude the quiz competition and declare the final leaderboard?')) {
+    socket.emit('host_end_quiz');
+  }
+}
+
+function resetQuizCompetition() {
+  if (confirm('Reset quiz competition back to lobby? Scores will be reset.')) {
+    socket.emit('host_reset_quiz');
+  }
+}
+
+function toggleRegistrationLock(locked) {
+  socket.emit('host_toggle_registration', { locked });
+}
+
+function adjustScore(teamId, delta) {
+  socket.emit('host_adjust_score', { teamId, delta });
+}
+
+function kickTeam(teamId) {
+  if (confirm(`Remove team ${teamId} from competition?`)) {
+    socket.emit('host_kick_team', { teamId });
+  }
+}
+
+// Modals Handling
+async function openQrModal() {
+  try {
+    const res = await fetch('/api/network-info');
+    const data = await res.json();
+    if (data.qrCode) {
+      modalQrImg.src = data.qrCode;
+    }
+    if (data.urls && data.urls.participant) {
+      modalJoinUrl.textContent = data.urls.participant;
+    }
+    qrModal.style.display = 'flex';
+  } catch (err) {
+    alert('Failed to load network info: ' + err.message);
+  }
+}
+
+function closeQrModal() {
+  qrModal.style.display = 'none';
+}
+
+function copyModalUrl() {
+  const url = modalJoinUrl.textContent;
+  navigator.clipboard.writeText(url).then(() => {
+    alert('Copied URL: ' + url);
+  });
+}
+
+async function openQuizModal() {
+  try {
+    const res = await fetch('/api/quizzes');
+    const data = await res.json();
+    quizListContainer.innerHTML = '';
+
+    data.quizzes.forEach((q) => {
+      const item = document.createElement('div');
+      item.style.padding = '14px';
+      item.style.background = '#f8fafd';
+      item.style.border = '1px solid var(--line)';
+      item.style.borderRadius = '12px';
+      item.style.display = 'flex';
+      item.style.alignItems = 'center';
+      item.style.justifyContent = 'space-between';
+
+      item.innerHTML = `
+        <div>
+          <strong style="color: var(--ink); display: block;">${escapeHtml(q.title)}</strong>
+          <span style="font-size: 0.8rem; color: var(--muted);">${q.questionCount} Questions | ${q.defaultDuration}s</span>
+        </div>
+        <button class="button button-secondary" onclick="loadQuizFile('${escapeHtml(q.filename)}')" style="min-height: 36px; padding: 0 14px; font-size: 0.82rem;">
+          Load Quiz
+        </button>
+      `;
+
+      quizListContainer.appendChild(item);
+    });
+
+    quizModal.style.display = 'flex';
+  } catch (err) {
+    alert('Failed to list quizzes: ' + err.message);
+  }
+}
+
+function closeQuizModal() {
+  quizModal.style.display = 'none';
+}
+
+async function loadQuizFile(filename) {
+  try {
+    const res = await fetch('/api/quizzes/load', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename })
+    });
+    const data = await res.json();
+    if (data.success) {
+      alert(`Loaded quiz: "${data.quiz.title}"`);
+      closeQuizModal();
+    } else {
+      alert(data.error || 'Failed to load quiz');
+    }
+  } catch (err) {
+    alert('Error loading quiz: ' + err.message);
+  }
+}
+
+async function uploadCustomQuiz() {
+  const file = quizFileInput.files[0];
+  if (!file) {
+    alert('Please choose a .json quiz file first.');
+    return;
+  }
+
+  try {
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      try {
+        const json = JSON.parse(e.target.result);
+        const res = await fetch('/api/quizzes/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(json)
+        });
+        const data = await res.json();
+        if (data.success) {
+          alert('Custom quiz uploaded and loaded successfully!');
+          closeQuizModal();
+        } else {
+          alert(data.error || 'Failed to upload quiz');
+        }
+      } catch (pe) {
+        alert('Invalid JSON file format: ' + pe.message);
+      }
+    };
+    reader.readAsText(file);
+  } catch (err) {
+    alert('Error reading file: ' + err.message);
+  }
+}
+
+function openSettingsModal() {
+  settingsModal.style.display = 'flex';
+}
+
+function closeSettingsModal() {
+  settingsModal.style.display = 'none';
+}
+
+function saveSettings() {
+  const newSettings = {
+    allowChangeAnswer: settingAllowChange.checked,
+    autoAdvance: settingAutoAdvance.checked,
+    autoReveal: settingAutoReveal.checked,
+    negativeMarking: Math.max(0, parseInt(settingNegativeMarking.value, 10) || 0)
+  };
+
+  socket.emit('host_update_settings', { settings: newSettings }, (res) => {
+    if (res && res.success) {
+      alert('Competition rules updated successfully!');
+      closeSettingsModal();
+    }
+  });
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QuizLAN - Stage Projector Display</title>
+  <link rel="stylesheet" href="/css/common.css">
+  <link rel="stylesheet" href="/projector/projector.css">
+</head>
+<body>
+  <div class="projector-container">
+    <!-- Projector Header -->
+    <header class="projector-nav glass-panel">
+      <div style="display: flex; align-items: center; gap: 16px;">
+        
+        <img
+          class="projector-brand-logo"
+          src="/css/Connected%20Q%20Network%20Logo.png"
+          alt="QuizLAN connected network logo"
+        >
+        <div>
+          <h1 style="font-size: 1.6rem; font-weight: 800; line-height: 1.1;">
+            Quiz<span class="text-gradient">LAN</span>
+          </h1>
+          <span style="font-size: 0.85rem; color: var(--text-dim);" id="projectorQuizTitle">
+            Engineering & Technology Challenge
+          </span>
+        </div>
+      </div>
+
+      <!-- Giant Synchronized Projector Timer -->
+      <div class="projector-timer-ring" id="projectorTimerRing">
+        <svg viewBox="0 0 100 100">
+          <circle class="bg-ring" cx="50" cy="50" r="42"></circle>
+          <circle class="progress-ring" id="projectorProgressRing" cx="50" cy="50" r="42" stroke-dasharray="263.89" stroke-dashoffset="0"></circle>
+        </svg>
+        <div class="projector-timer-num" id="projectorTimerNum">15</div>
+      </div>
+    </header>
+
+    <!-- SECTION 1: LOBBY & JOIN SCREEN -->
+    <main id="projectorLobby" class="glass-panel" style="padding: 60px 40px; text-align: center; margin: auto 0;">
+      <div class="badge badge-cyan" style="font-size: 0.95rem; padding: 6px 20px; margin-bottom: 20px;">
+        Connect to Wi-Fi to Compete
+      </div>
+      <h2 style="font-size: clamp(2rem, 4vw, 3.5rem); font-weight: 800; margin-bottom: 24px;">
+        Scan or Enter URL to Join Quiz
+      </h2>
+
+      <div style="display: flex; justify-content: center; align-items: center; gap: 40px; flex-wrap: wrap; margin-bottom: 40px;">
+        <div style="background: #ffffff; padding: 18px; border-radius: var(--radius-lg); box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
+          <img id="projectorQrImg" src="" alt="QR Code" style="width: 220px; height: 220px; display: block;">
+        </div>
+
+        <div style="text-align: left; max-width: 450px;">
+          <div style="font-size: 0.85rem; text-transform: uppercase; color: var(--accent-emerald); font-weight: 700; margin-bottom: 8px;">
+            Participant Join Address
+          </div>
+          <div style="font-family: 'JetBrains Mono', monospace; font-size: 1.8rem; font-weight: 800; color: var(--primary); background: #f8fafd; padding: 16px 24px; border-radius: 14px; border: 1.5px solid var(--line); margin-bottom: 16px;" id="projectorJoinUrlText">
+            http://localhost:3000/participant
+          </div>
+          <p style="color: var(--text-muted); font-size: 1rem; line-height: 1.5;">
+            Connect your device to the local Wi-Fi router, open the URL above, and enter your team name.
+          </p>
+        </div>
+      </div>
+
+      <!-- Registered Teams Grid in Lobby -->
+      <div style="text-align: left;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+          <h3 style="font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim);">
+            Registered Teams (<span id="projectorLobbyCount">0</span>)
+          </h3>
+        </div>
+        <div id="projectorLobbyGrid" style="display: flex; flex-wrap: wrap; gap: 12px;">
+          <!-- Team Badges -->
+        </div>
+      </div>
+    </main>
+
+    <!-- SECTION 2: ACTIVE QUESTION VIEW -->
+    <main id="projectorQuestionView" style="display: none; flex: 1;">
+      <!-- Question Card -->
+      <div class="projector-question-card glass-panel">
+        <div style="display: flex; align-items: center; justify-content: space-between;">
+          <span class="badge badge-purple" style="font-size: 0.95rem; padding: 6px 16px;" id="projCat">Category</span>
+          <div style="display: flex; gap: 10px;">
+            <span class="badge badge-cyan" style="font-size: 0.95rem; padding: 6px 16px;" id="projQNum">Q1 / 10</span>
+            <span class="badge badge-green" style="font-size: 0.95rem; padding: 6px 16px;" id="projMarks">+10 PTS</span>
+          </div>
+        </div>
+        <h2 class="projector-question-text" id="projQText">
+          Loading Question...
+        </h2>
+      </div>
+
+      <!-- Options 2x2 Grid -->
+      <div class="projector-options-grid" id="projOptionsGrid">
+        <!-- Rendered options A, B, C, D -->
+      </div>
+    </main>
+
+    <!-- SECTION 3: GRAND PODIUM & FINALS -->
+    <main id="projectorEndedView" class="glass-panel" style="display: none; padding: 60px 40px; text-align: center;">
+      <div class="badge badge-yellow" style="font-size: 1rem; padding: 6px 20px; margin-bottom: 20px;">
+        Competition Concluded
+      </div>
+      <h1 style="font-size: clamp(2.5rem, 5vw, 4rem); font-weight: 800; margin-bottom: 20px;">
+        Final <span class="text-gold">Champions</span> Podium
+      </h1>
+
+      <!-- 3D Style Stage Podium -->
+      <div class="stage-podium-wrap">
+        <!-- 2nd Place -->
+        <div class="stage-podium-col stage-second" id="podiumSecondCol">
+          <div style="font-size: 2rem; margin-bottom: 6px;">🥈</div>
+          <strong style="color: var(--ink); font-size: 1.15rem; display: block;" id="podiumSecondName">Team 2</strong>
+          <span style="color: var(--primary); font-family: 'JetBrains Mono', monospace; font-weight: 800; margin-bottom: 12px; display: block;" id="podiumSecondScore">0 PTS</span>
+          <div class="stage-podium-block">
+            <span style="font-size: 2rem; font-weight: 800;">2</span>
+          </div>
+        </div>
+
+        <!-- 1st Place (Champion) -->
+        <div class="stage-podium-col stage-first" id="podiumFirstCol">
+          <div style="font-size: 2.5rem; margin-bottom: 6px;">👑</div>
+          <strong style="color: var(--ink); font-size: 1.35rem; display: block;" id="podiumFirstName">Team 1</strong>
+          <span style="color: var(--warning); font-family: 'JetBrains Mono', monospace; font-weight: 800; font-size: 1.25rem; margin-bottom: 12px; display: block;" id="podiumFirstScore">0 PTS</span>
+          <div class="stage-podium-block">
+            <span style="font-size: 2.8rem; font-weight: 800;">1</span>
+          </div>
+        </div>
+
+        <!-- 3rd Place -->
+        <div class="stage-podium-col stage-third" id="podiumThirdCol">
+          <div style="font-size: 2rem; margin-bottom: 6px;">🥉</div>
+          <strong style="color: var(--ink); font-size: 1.15rem; display: block;" id="podiumThirdName">Team 3</strong>
+          <span style="color: var(--primary); font-family: 'JetBrains Mono', monospace; font-weight: 800; margin-bottom: 12px; display: block;" id="podiumThirdScore">0 PTS</span>
+          <div class="stage-podium-block">
+            <span style="font-size: 2rem; font-weight: 800;">3</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Extended Leaderboard Table -->
+      <div style="max-width: 800px; margin: 40px auto 0; text-align: left;">
+        <h3 style="font-size: 1.1rem; text-transform: uppercase; color: var(--muted); margin-bottom: 16px;">
+          Complete Team Rankings
+        </h3>
+        <div id="projectorFinalRankingsList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+      </div>
+    </main>
+
+    <!-- Projector Footer Bar -->
+    <footer class="projector-footer">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <span class="status-dot online"></span>
+        <span style="color: var(--muted); font-size: 0.95rem;">
+          Real-Time Local Network Sync
+        </span>
+      </div>
+
+      <div style="font-family: 'JetBrains Mono', monospace; font-size: 1rem; font-weight: 800; color: var(--primary);" id="projAnsweredCounter">
+        Live Responses: 0 Teams Answered
+      </div>
+    </footer>
+  </div>
+
+  <footer class="footer">
+    <p>— A Dib's Product</p>
+  </footer>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/audio.js"></script>
+  <script src="/projector/projector.js"></script>
+</body>
+</html>

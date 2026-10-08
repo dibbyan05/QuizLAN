@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QuizLAN - Quiz Master Dashboard</title>
+  <link rel="stylesheet" href="/css/common.css">
+  <link rel="stylesheet" href="/host/host.css">
+</head>
+<body>
+  <div class="host-container">
+    <!-- Top Nav -->
+    <header class="host-nav">
+      <div class="host-brand">
+        <a href="/" style="text-decoration: none; color: inherit; display: flex; align-items: center; gap: 12px;">
+          <img
+            class="host-brand-logo"
+            src="/css/Connected%20Q%20Network%20Logo.png"
+            alt="QuizLAN connected network logo"
+          >
+          <div>
+            <span class="eyebrow" style="display: block; line-height: 1;">Quiz Master</span>
+            <h1 style="font-size: 1.15rem; font-weight: 800; margin: 0;">QuizLAN Host</h1>
+          </div>
+        </a>
+        <span class="host-status-badge status-lobby" id="hostStatusBadge">LOBBY</span>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <!-- Network IP Display -->
+        <button class="button button-secondary" onclick="openQrModal()" style="min-height: 38px; padding: 0 14px; font-size: 0.82rem;" title="Show QR Code for Participant Joining">
+          <span id="iconQr"></span> <span>Join QR Code</span>
+        </button>
+
+        <!-- Quiz Selector -->
+        <button class="button button-secondary" onclick="openQuizModal()" style="min-height: 38px; padding: 0 14px; font-size: 0.82rem;" title="Select or Upload Quiz">
+          <span id="iconQuizzes"></span> <span>Quizzes</span>
+        </button>
+
+        <!-- Settings -->
+        <button class="button button-secondary" onclick="openSettingsModal()" style="min-height: 38px; padding: 0 14px; font-size: 0.82rem;" title="Competition Rules">
+          <span id="iconRules"></span> <span>Rules</span>
+        </button>
+
+        <!-- Export CSV -->
+        <a href="/api/export-results" class="button button-secondary" style="min-height: 38px; padding: 0 14px; font-size: 0.82rem;" title="Download Results CSV">
+          <span id="iconExport"></span> <span>Export CSV</span>
+        </a>
+
+        <!-- Sound Toggle -->
+        <button id="soundToggleBtn" class="button button-quiet" style="min-height: 38px; padding: 0 12px; font-size: 0.85rem;" title="Toggle Sound">
+          <span id="hostSoundIcon"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <div class="dashboard-grid">
+      <!-- LEFT: Question Monitor & Stage Controls -->
+      <section class="question-monitor" id="monitorPanel">
+        <!-- LOBBY VIEW -->
+        <div id="lobbyView" style="text-align: center; padding: 48px 24px;">
+          <div class="badge badge-cyan" style="margin-bottom: 16px;">Competition Lobby</div>
+          <h2 style="font-size: 2.1rem; font-weight: 800; margin-bottom: 12px; letter-spacing: -0.03em;" id="lobbyQuizTitle">
+            Engineering & Technology Challenge
+          </h2>
+          <p style="color: var(--muted); font-size: 1rem; max-width: 520px; margin: 0 auto 32px;" id="lobbyQuizDesc">
+            Teams can join now over Wi-Fi. When all teams are assembled, click the button below to start the competition.
+          </p>
+
+          <div style="margin-bottom: 34px;">
+            <div style="font-size: 0.82rem; color: var(--muted); text-transform: uppercase; font-weight: 800; letter-spacing: 0.05em; margin-bottom: 6px;">
+              Registered Teams Ready
+            </div>
+            <div style="font-family: 'JetBrains Mono', monospace; font-size: 3.4rem; font-weight: 800; color: var(--primary);" id="lobbyTeamCount">
+              0
+            </div>
+          </div>
+
+          <button class="button button-primary" onclick="startQuiz()" style="min-height: 48px; padding: 0 32px; font-size: 1.05rem;" id="startQuizBtn">
+            <span id="iconStartPlay"></span> <span>Start Competition</span>
+          </button>
+        </div>
+
+        <!-- ACTIVE QUESTION VIEW -->
+        <div id="questionView" style="display: none;">
+          <div class="question-monitor-header">
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <span class="badge badge-purple" id="monitorCategory">Computer Science</span>
+              <span class="badge badge-cyan" id="monitorQuestionNumber">Q1 / 10</span>
+              <span class="badge badge-green" id="monitorMarks">+10 PTS</span>
+            </div>
+
+            <!-- Server Authoritative Timer Box -->
+            <div class="host-timer-box">
+              <span style="font-size: 0.75rem; text-transform: uppercase; color: var(--muted); font-weight: 800; letter-spacing: 0.05em;">Authoritative Timer</span>
+              <span class="host-timer-num" id="hostTimerDisplay">15</span>
+            </div>
+          </div>
+
+          <h3 class="monitor-question-title" id="monitorQuestionText">
+            Which protocol is primarily used for secure encrypted communication across the World Wide Web?
+          </h3>
+
+          <!-- Host Options List (with Answer Key highlighted) -->
+          <div class="host-options-list" id="hostOptionsContainer">
+            <!-- Dynamically populated options A, B, C, D -->
+          </div>
+
+          <!-- Live Submission Tracker -->
+          <div class="submission-tracker">
+            <div class="submission-header">
+              <span style="color: var(--muted);">Live Team Submissions</span>
+              <span id="submissionCountText" style="color: var(--primary); font-family: 'JetBrains Mono', monospace; font-weight: 800;">0 / 0 (0%)</span>
+            </div>
+            <div class="submission-bar-bg">
+              <div class="submission-bar-fill" id="submissionBarFill"></div>
+            </div>
+          </div>
+
+          <!-- Controls Cluster -->
+          <div class="controls-cluster">
+            <button class="button button-secondary" id="pauseResumeBtn" onclick="togglePause()">
+              <span id="iconPauseState"></span> <span id="pauseBtnText">Pause Timer</span>
+            </button>
+            <button class="button button-secondary" onclick="lockQuestionNow()">
+              <span id="iconLockAction"></span> <span>Lock Answers</span>
+            </button>
+            <button class="button button-secondary" onclick="revealAnswerNow()">
+              <span id="iconRevealAction"></span> <span>Reveal Answer</span>
+            </button>
+            <button class="button button-quiet" onclick="skipQuestionNow()">
+              <span id="iconSkipAction"></span> <span>Skip</span>
+            </button>
+            <button class="button button-primary" onclick="nextQuestionNow()" id="nextQuestionBtn">
+              <span>Next Question</span> <span id="iconNextAction"></span>
+            </button>
+            <button class="button button-danger" onclick="confirmEndQuiz()" style="margin-left: auto;">
+              <span id="iconEndAction"></span> <span>End Competition</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- QUIZ FINISHED VIEW -->
+        <div id="finishedView" style="display: none; text-align: center; padding: 48px 20px;">
+          <div class="badge badge-yellow" style="margin-bottom: 16px;">Competition Concluded</div>
+          <h2 style="font-size: 2.2rem; font-weight: 800; margin-bottom: 12px; letter-spacing: -0.03em;">
+            Quiz Completed
+          </h2>
+          <p style="color: var(--muted); font-size: 1rem; margin-bottom: 32px;">
+            The final scores have been calculated. You can view the podium on the Stage Projector or export results.
+          </p>
+          <div style="display: flex; justify-content: center; gap: 14px; flex-wrap: wrap;">
+            <a href="/projector" target="_blank" class="button button-quiet">
+              <span id="iconProjView"></span> <span>Open Stage Display</span>
+            </a>
+            <a href="/api/export-results" class="button btn-success">
+              <span id="iconDownloadRes"></span> <span>Download CSV Results</span>
+            </a>
+            <button class="button button-secondary" onclick="resetQuizCompetition()">
+              <span id="iconReset"></span> <span>Reset Competition</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT: Registered Teams & Leaderboard Roster -->
+      <section class="teams-panel">
+        <div class="teams-panel-header">
+          <h3 style="font-size: 1.15rem; font-weight: 800; display: flex; align-items: center; gap: 8px; margin: 0;">
+            <span id="iconTeamsHeader"></span> <span>Teams & Scores</span>
+          </h3>
+
+          <label style="display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: var(--muted); cursor: pointer; font-weight: 600;">
+            <input type="checkbox" id="lockRegCheckbox" onchange="toggleRegistrationLock(this.checked)">
+            Lock Registration
+          </label>
+        </div>
+
+        <!-- Quick Stats -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-value" id="statTotalTeams">0</div>
+            <div class="stat-label">Total Teams</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="statConnectedTeams" style="color: var(--success);">0</div>
+            <div class="stat-label">Online</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" id="statAnsweredTeams" style="color: var(--warning);">0</div>
+            <div class="stat-label">Answered</div>
+          </div>
+        </div>
+
+        <!-- Teams Table -->
+        <div class="teams-table-wrap">
+          <table class="teams-table">
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Team</th>
+                <th>Status</th>
+                <th>Answer</th>
+                <th>Score</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="teamsTableBody">
+              <tr>
+                <td colspan="6" style="text-align: center; color: var(--muted); padding: 30px;">
+                  No teams registered yet. Share the local Wi-Fi link.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- MODAL: QR Code Join -->
+  <div class="modal-overlay" id="qrModal">
+    <div class="modal-content">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
+        <h3 style="font-size: 1.25rem; font-weight: 800; margin: 0; display: flex; align-items: center; gap: 8px;">
+          <span id="iconModalQr"></span> <span>Participant Join URL</span>
+        </h3>
+        <button class="button button-quiet" onclick="closeQrModal()" style="min-height: 32px; padding: 0 10px;">✕</button>
+      </div>
+      <p style="color: var(--muted); font-size: 0.9rem; margin-bottom: 16px;">
+        Participants connected to this Wi-Fi can scan this QR code or type the local address into their phone browser:
+      </p>
+      <div style="text-align: center; background: #ffffff; padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--line); margin-bottom: 16px;">
+        <img id="modalQrImg" src="" alt="Join QR Code" style="width: 220px; height: 220px; display: inline-block;">
+      </div>
+      <div class="network-url-box" style="margin-bottom: 20px;">
+        <span id="modalJoinUrl">http://localhost:3000/participant</span>
+      </div>
+      <button class="button button-primary" onclick="copyModalUrl()" style="width: 100%;">
+        Copy Join Link
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL: Quiz Selector & Upload -->
+  <div class="modal-overlay" id="quizModal">
+    <div class="modal-content" style="max-width: 600px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
+        <h3 style="font-size: 1.25rem; font-weight: 800; margin: 0; display: flex; align-items: center; gap: 8px;">
+          <span id="iconModalQuiz"></span> <span>Load or Upload Quiz</span>
+        </h3>
+        <button class="button button-quiet" onclick="closeQuizModal()" style="min-height: 32px; padding: 0 10px;">✕</button>
+      </div>
+
+      <div style="margin-bottom: 24px;">
+        <h4 style="font-size: 0.92rem; font-weight: 800; margin: 0 0 10px; color: var(--primary); text-transform: uppercase; letter-spacing: 0.05em;">Available Quizzes on Host</h4>
+        <div id="quizListContainer" style="display: flex; flex-direction: column; gap: 8px; max-height: 200px; overflow-y: auto;">
+          <!-- Dynamically populated quiz list -->
+        </div>
+      </div>
+
+      <div style="border-top: 1px solid var(--line); padding-top: 20px;">
+        <h4 style="font-size: 0.92rem; font-weight: 800; margin: 0 0 10px; color: var(--success); text-transform: uppercase; letter-spacing: 0.05em;">Upload Custom Quiz JSON</h4>
+        <input type="file" id="quizFileInput" accept=".json" class="input">
+        <button class="button btn-success" onclick="uploadCustomQuiz()" style="width: 100%;">
+          Upload & Load Quiz
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Competition Settings -->
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal-content">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
+        <h3 style="font-size: 1.25rem; font-weight: 800; margin: 0; display: flex; align-items: center; gap: 8px;">
+          <span id="iconModalRules"></span> <span>Competition Rules</span>
+        </h3>
+        <button class="button button-quiet" onclick="closeSettingsModal()" style="min-height: 32px; padding: 0 10px;">✕</button>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 16px; margin-bottom: 24px;">
+        <label style="display: flex; align-items: center; justify-content: space-between; font-size: 0.92rem; font-weight: 600;">
+          <span>Allow Changing Answers Before Lock</span>
+          <input type="checkbox" id="settingAllowChange">
+        </label>
+        <label style="display: flex; align-items: center; justify-content: space-between; font-size: 0.92rem; font-weight: 600;">
+          <span>Auto-Advance to Next Question</span>
+          <input type="checkbox" id="settingAutoAdvance">
+        </label>
+        <label style="display: flex; align-items: center; justify-content: space-between; font-size: 0.92rem; font-weight: 600;">
+          <span>Auto-Reveal Answer on Timeout</span>
+          <input type="checkbox" id="settingAutoReveal" checked>
+        </label>
+        <div style="display: flex; align-items: center; justify-content: space-between; font-size: 0.92rem; font-weight: 600;">
+          <span>Negative Marking Penalty (pts)</span>
+          <input type="number" id="settingNegativeMarking" value="0" min="0" max="50" style="width: 80px; padding: 6px; background: #fbfcfe; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); text-align: center;">
+        </div>
+      </div>
+
+      <button class="button button-primary" onclick="saveSettings()" style="width: 100%;">
+        Save Rules
+      </button>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <p>— A Dib's Product</p>
+  </footer>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/icons.js"></script>
+  <script src="/js/audio.js"></script>
+  <script src="/host/host.js"></script>
+</body>
+</html>

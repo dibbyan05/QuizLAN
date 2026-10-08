@@ -1,0 +1,26 @@
+{
+  "name": "quizlan",
+  "version": "1.0.0",
+  "description": "Offline LAN-Based Multi-Team Real-Time Quiz Platform",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "keywords": [
+    "quiz",
+    "lan",
+    "offline",
+    "realtime",
+    "socketio",
+    "multi-team"
+  ],
+  "author": "QuizLAN Team",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.19.2",
+    "qrcode": "^1.5.3",
+    "socket.io": "^4.7.5"
+  }
+}
