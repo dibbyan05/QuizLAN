@@ -223,6 +223,11 @@ export function setupSocketIO(io, quizEngine, teamManager) {
       if (typeof callback === 'function') callback(result);
     });
 
+    socket.on('host_end_round', (data, callback) => {
+      const result = quizEngine.endRound();
+      if (typeof callback === 'function') callback(result);
+    });
+
     socket.on('host_prev_question', (data, callback) => {
       const result = quizEngine.prevQuestion();
       if (typeof callback === 'function') callback(result);

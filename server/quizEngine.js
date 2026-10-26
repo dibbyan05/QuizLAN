@@ -239,10 +239,32 @@ class QuizEngine {
 
     const nextIndex = this.currentQuestionIndex + 1;
     if (nextIndex >= this.quizData.questions.length) {
+      if (this.roundQuizzes) {
+        return { success: false, error: 'This is the last question of the round. Use End Round to show the standings.' };
+      }
       return this.endQuiz();
     }
 
     return this.startQuestion(nextIndex);
+  }
+
+  endRound() {
+    if (this.currentQuestionIndex !== this.quizData?.questions.length - 1) {
+      return { success: false, error: 'End Round is only available on the round’s last question.' };
+    }
+
+    // Make sure the final question is evaluated before publishing round scores.
+    if (this.status === QuizStatus.QUESTION_ACTIVE || this.status === QuizStatus.PAUSED) {
+      this.lockQuestion();
+    }
+    if (this.status === QuizStatus.QUESTION_LOCKED) {
+      this.revealAnswer();
+    }
+    if (this.status !== QuizStatus.QUESTION_REVEAL) {
+      return { success: false, error: 'The last question must be revealed before ending the round.' };
+    }
+
+    return this.endQuiz();
   }
 
   prevQuestion() {

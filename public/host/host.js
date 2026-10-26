@@ -251,6 +251,12 @@ function renderHostQuestion(q, status, evaluation) {
   monitorCategory.textContent = q.category || 'General';
   monitorRound.textContent = `Round ${q.roundNumber || hostState.roundNumber || 1} / ${q.totalRounds || hostState.totalRounds || 1}`;
   monitorQuestionNumber.textContent = `Q${hostState.currentQuestionIndex + 1} / ${hostState.totalQuestions}`;
+  const isLastQuestion = hostState.currentQuestionIndex >= hostState.totalQuestions - 1;
+  const nextQuestionBtn = document.getElementById('nextQuestionBtn');
+  document.getElementById('nextQuestionBtnText').textContent = isLastQuestion ? 'End Round' : 'Next Question';
+  nextQuestionBtn.disabled = isLastQuestion && status !== 'QUESTION_REVEAL';
+  nextQuestionBtn.title = isLastQuestion
+    ? 'Finish this round and show cumulative standings' : 'Move to the next question';
   monitorMarks.textContent = `+${q.marks || 10} PTS`;
   monitorQuestionText.textContent = q.question;
 
@@ -427,7 +433,10 @@ function revealAnswerNow() {
 }
 
 function nextQuestionNow() {
-  socket.emit('host_next_question');
+  const isLastQuestion = hostState && hostState.currentQuestionIndex >= hostState.totalQuestions - 1;
+  socket.emit(isLastQuestion ? 'host_end_round' : 'host_next_question', {}, (res) => {
+    if (!res || !res.success) alert(res?.error || 'Could not continue the competition.');
+  });
 }
 
 function skipQuestionNow() {
