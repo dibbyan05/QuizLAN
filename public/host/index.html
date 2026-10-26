@@ -142,6 +142,14 @@
           </div>
         </div>
 
+        <div id="roundBreakView" style="display: none; text-align: center; padding: 48px 24px;">
+          <div class="badge badge-yellow" id="roundBreakBadge" style="margin-bottom: 16px;">Round Complete</div>
+          <h2 style="font-size: 2.1rem; font-weight: 800; margin-bottom: 12px;">Competition continues</h2>
+          <p id="roundBreakDescription" style="color: var(--muted); font-size: 1rem; max-width: 560px; margin: 0 auto;">
+            Cumulative standings are on the projector. The next uploaded round will start shortly.
+          </p>
+        </div>
+
         <!-- QUIZ FINISHED VIEW -->
         <div id="finishedView" style="display: none; text-align: center; padding: 48px 20px;">
           <div class="badge badge-yellow" id="roundEndBadge" style="margin-bottom: 16px;">Competition Concluded</div>
@@ -160,9 +168,6 @@
             </a>
             <button class="button button-secondary" onclick="resetQuizCompetition()">
               <span id="iconReset"></span> <span>Reset Competition</span>
-            </button>
-            <button class="button button-primary" id="nextRoundBtn" onclick="startNextRound()" style="display: none;">
-              <span id="nextRoundBtnText">Start Next Round</span> <span id="iconNextRound"></span>
             </button>
           </div>
         </div>

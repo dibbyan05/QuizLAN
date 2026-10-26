@@ -194,6 +194,7 @@ function applyParticipantState(state) {
       break;
 
     case 'QUIZ_ENDED':
+    case 'ROUND_ENDED':
       if (state.leaderboard) {
         renderEnded(state.leaderboard, state);
       }

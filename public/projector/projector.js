@@ -72,6 +72,9 @@ socket.on('timer_tick', (data) => {
 });
 
 socket.on('question_start', (data) => {
+  projectorLobby.style.display = 'none';
+  projectorQuestionView.style.display = 'block';
+  projectorEndedView.style.display = 'none';
   activeQuestion = data.question;
   renderProjectorQuestion(data.question);
   if (data.timer) {
@@ -94,6 +97,10 @@ socket.on('quiz_end', (data) => {
   renderProjectorEnded(data.leaderboard, data);
 });
 
+socket.on('round_end_standings', (data) => {
+  renderProjectorEnded(data.leaderboard, data);
+});
+
 socket.on('team_list_update', (data) => {
   updateProjectorTeams(data);
 });
@@ -109,11 +116,11 @@ function applyProjectorState(state) {
     projectorQuestionView.style.display = 'none';
     projectorEndedView.style.display = 'none';
     renderLobbyTeams(state.teams || []);
-  } else if (state.status === 'QUIZ_ENDED') {
+  } else if (state.status === 'ROUND_ENDED' || state.status === 'QUIZ_ENDED') {
     projectorLobby.style.display = 'none';
     projectorQuestionView.style.display = 'none';
     projectorEndedView.style.display = 'block';
-    renderProjectorEnded(state.teams || [], state);
+    renderProjectorEnded(state.leaderboard || state.teams || [], state);
   } else {
     // Question active, locked, reveal, paused
     projectorLobby.style.display = 'none';

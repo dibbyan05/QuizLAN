@@ -72,16 +72,12 @@ export function setupSocketIO(io, quizEngine, teamManager) {
   });
 
   quizEngine.setEventHandler('onQuizEnd', (leaderboard, roundInfo) => {
-    const roundEnd = { leaderboard, ...roundInfo };
-    if (roundInfo && roundInfo.hasNextRound) {
-      // A round boundary is still part of the same competition. Keep participants
-      // on their answer result until the host starts the next uploaded round.
-      io.to('projector_room').emit('quiz_end', roundEnd);
-      io.to('host_room').emit('quiz_end', roundEnd);
-    } else {
-      io.emit('quiz_end', roundEnd);
-    }
+    io.emit('quiz_end', { leaderboard, ...roundInfo });
     io.to('host_room').emit('host_state_update', quizEngine.getHostState());
+  });
+
+  quizEngine.setEventHandler('onRoundEnd', (leaderboard, roundInfo) => {
+    io.to('projector_room').emit('round_end_standings', { leaderboard, ...roundInfo });
   });
 
   quizEngine.setEventHandler('onTeamListUpdate', () => {
@@ -197,11 +193,6 @@ export function setupSocketIO(io, quizEngine, teamManager) {
       if (typeof callback === 'function') callback(result);
     });
 
-    socket.on('host_start_next_round', (data, callback) => {
-      const result = quizEngine.startNextRound();
-      if (typeof callback === 'function') callback(result);
-    });
-
     socket.on('host_start_question', (data, callback) => {
       const index = data && data.index !== undefined ? data.index : quizEngine.currentQuestionIndex;
       const result = quizEngine.startQuestion(index);
@@ -310,6 +301,8 @@ export function setupSocketIO(io, quizEngine, teamManager) {
         question: quizEngine.getPublicQuestion(),
         timer: quizEngine.timer.getState(),
         teams: teamManager.getAllTeamsSummary(),
+        leaderboard: quizEngine.status === QuizStatus.ROUND_ENDED || quizEngine.status === QuizStatus.QUIZ_ENDED
+          ? teamManager.getAllTeamsSummary() : null,
         answeredCount: teamManager.getAnsweredCount(),
         totalTeams: teamManager.teams.size,
         evaluation: quizEngine.currentEvaluation ? {

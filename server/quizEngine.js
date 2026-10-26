@@ -6,6 +6,7 @@ export const QuizStatus = {
   QUESTION_ACTIVE: 'QUESTION_ACTIVE',
   QUESTION_LOCKED: 'QUESTION_LOCKED',
   QUESTION_REVEAL: 'QUESTION_REVEAL',
+  ROUND_ENDED: 'ROUND_ENDED',
   PAUSED: 'PAUSED',
   QUIZ_ENDED: 'QUIZ_ENDED'
 };
@@ -40,10 +41,12 @@ class QuizEngine {
       onQuestionLock: () => {},
       onAnswerReveal: () => {},
       onQuizEnd: () => {},
+      onRoundEnd: () => {},
       onTeamListUpdate: () => {}
     };
 
     this.autoAdvanceTimeout = null;
+    this.roundTransitionTimeout = null;
   }
 
   setEventHandler(event, callback) {
@@ -65,6 +68,8 @@ class QuizEngine {
     this.currentEvaluation = null;
     this.timer.stop();
     if (this.autoAdvanceTimeout) clearTimeout(this.autoAdvanceTimeout);
+    if (this.roundTransitionTimeout) clearTimeout(this.roundTransitionTimeout);
+    this.roundTransitionTimeout = null;
 
     if (quizData.negativeMarking !== undefined) {
       this.settings.negativeMarking = quizData.negativeMarking;
@@ -93,15 +98,19 @@ class QuizEngine {
     this.currentEvaluation = null;
     this.status = QuizStatus.LOBBY;
     this.timer.stop();
+    if (this.roundTransitionTimeout) clearTimeout(this.roundTransitionTimeout);
+    this.roundTransitionTimeout = null;
     this.teamManager.clearCurrentAnswers();
     this.events.onStateChange(this.status);
     return { success: true, totalRounds: roundQuizzes.length };
   }
 
   startNextRound() {
-    if (this.status !== QuizStatus.QUIZ_ENDED || !this.roundQuizzes || this.currentRoundIndex >= this.roundQuizzes.length - 1) {
+    if (this.status !== QuizStatus.ROUND_ENDED || !this.roundQuizzes || this.currentRoundIndex >= this.roundQuizzes.length - 1) {
       return { success: false, error: 'There is no next round to start.' };
     }
+    if (this.roundTransitionTimeout) clearTimeout(this.roundTransitionTimeout);
+    this.roundTransitionTimeout = null;
     this.currentRoundIndex += 1;
     this.quizData = this.roundQuizzes[this.currentRoundIndex];
     if (this.quizData.negativeMarking !== undefined) {
@@ -113,8 +122,8 @@ class QuizEngine {
     this.currentQuestionIndex = 0;
     this.currentEvaluation = null;
     this.teamManager.clearCurrentAnswers();
-    this.status = QuizStatus.LOBBY;
-    this.events.onStateChange(this.status);
+    // Carry the current competition scores forward. Only the quiz data and
+    // per-question answers change at a round boundary.
     this.events.onTeamListUpdate();
     return this.startQuestion(0);
   }
@@ -240,6 +249,9 @@ class QuizEngine {
     const nextIndex = this.currentQuestionIndex + 1;
     if (nextIndex >= this.quizData.questions.length) {
       if (this.roundQuizzes) {
+        if (this.currentRoundIndex === this.roundQuizzes.length - 1) {
+          return this.endQuiz();
+        }
         return { success: false, error: 'This is the last question of the round. Use End Round to show the standings.' };
       }
       return this.endQuiz();
@@ -262,6 +274,25 @@ class QuizEngine {
     }
     if (this.status !== QuizStatus.QUESTION_REVEAL) {
       return { success: false, error: 'The last question must be revealed before ending the round.' };
+    }
+
+    if (this.roundQuizzes && this.currentRoundIndex < this.roundQuizzes.length - 1) {
+      this.timer.stop();
+      if (this.autoAdvanceTimeout) clearTimeout(this.autoAdvanceTimeout);
+      this.autoAdvanceTimeout = null;
+      this.status = QuizStatus.ROUND_ENDED;
+      const leaderboard = this.teamManager.getAllTeamsSummary();
+      const roundInfo = {
+        roundNumber: this.currentRoundIndex + 1,
+        totalRounds: this.roundQuizzes.length,
+        hasNextRound: true,
+        nextQuizTitle: this.roundQuizzes[this.currentRoundIndex + 1].title || `Round ${this.currentRoundIndex + 2}`
+      };
+      this.events.onRoundEnd(leaderboard, roundInfo);
+      this.events.onStateChange(this.status);
+      this.events.onTeamListUpdate();
+      this.roundTransitionTimeout = setTimeout(() => this.startNextRound(), 5000);
+      return { success: true, roundEnded: true, ...roundInfo };
     }
 
     return this.endQuiz();
@@ -302,6 +333,8 @@ class QuizEngine {
   endQuiz() {
     this.timer.stop();
     if (this.autoAdvanceTimeout) clearTimeout(this.autoAdvanceTimeout);
+    if (this.roundTransitionTimeout) clearTimeout(this.roundTransitionTimeout);
+    this.roundTransitionTimeout = null;
 
     this.status = QuizStatus.QUIZ_ENDED;
     const finalLeaderboard = this.teamManager.getAllTeamsSummary();
@@ -320,6 +353,8 @@ class QuizEngine {
   resetQuiz() {
     this.timer.stop();
     if (this.autoAdvanceTimeout) clearTimeout(this.autoAdvanceTimeout);
+    if (this.roundTransitionTimeout) clearTimeout(this.roundTransitionTimeout);
+    this.roundTransitionTimeout = null;
 
     this.status = QuizStatus.LOBBY;
     this.currentQuestionIndex = 0;
@@ -470,7 +505,7 @@ class QuizEngine {
           }
         }
       }
-    } else if (this.status === QuizStatus.QUIZ_ENDED) {
+    } else if (this.status === QuizStatus.ROUND_ENDED || this.status === QuizStatus.QUIZ_ENDED) {
       baseState.leaderboard = this.teamManager.getAllTeamsSummary();
     }
 
@@ -484,6 +519,9 @@ class QuizEngine {
       roundNumber: this.currentRoundIndex + 1,
       totalRounds: this.roundQuizzes ? this.roundQuizzes.length : 1,
       hasNextRound: Boolean(this.roundQuizzes && this.currentRoundIndex < this.roundQuizzes.length - 1),
+      nextQuizTitle: this.roundQuizzes && this.currentRoundIndex < this.roundQuizzes.length - 1
+        ? (this.roundQuizzes[this.currentRoundIndex + 1].title || `Round ${this.currentRoundIndex + 2}`)
+        : null,
       quizDescription: this.quizData ? this.quizData.description : '',
       currentQuestionIndex: this.currentQuestionIndex,
       totalQuestions: this.quizData ? this.quizData.questions.length : 0,

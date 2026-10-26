@@ -15,6 +15,7 @@ const lobbyTeamCount = document.getElementById('lobbyTeamCount');
 const startQuizBtn = document.getElementById('startQuizBtn');
 
 const questionView = document.getElementById('questionView');
+const roundBreakView = document.getElementById('roundBreakView');
 const monitorCategory = document.getElementById('monitorCategory');
 const monitorQuestionNumber = document.getElementById('monitorQuestionNumber');
 const monitorRound = document.getElementById('monitorRound');
@@ -72,7 +73,6 @@ function initHostIcons() {
   setIcon('iconProjView', 'display', 15);
   setIcon('iconDownloadRes', 'download', 15);
   setIcon('iconReset', 'rotate', 15);
-  setIcon('iconNextRound', 'arrowRight', 15);
   setIcon('iconTeamsHeader', 'users', 18);
   setIcon('iconModalQr', 'qr', 20);
   setIcon('iconModalQuiz', 'folder', 20);
@@ -180,31 +180,36 @@ function applyHostState(state) {
   if (state.status === 'LOBBY') {
     lobbyView.style.display = 'block';
     questionView.style.display = 'none';
+    roundBreakView.style.display = 'none';
     finishedView.style.display = 'none';
 
     lobbyQuizTitle.textContent = state.quizTitle || 'QuizLAN';
     lobbyQuizDesc.textContent = state.quizDescription || 'Waiting to start...';
     lobbyTeamCount.textContent = state.teams ? state.teams.length : 0;
     startQuizBtn.disabled = !state.teams || state.teams.length === 0;
+  } else if (state.status === 'ROUND_ENDED') {
+    lobbyView.style.display = 'none';
+    questionView.style.display = 'none';
+    roundBreakView.style.display = 'block';
+    finishedView.style.display = 'none';
+    document.getElementById('roundBreakBadge').textContent = `Round ${state.roundNumber} Complete`;
+    document.getElementById('roundBreakDescription').textContent =
+      `Cumulative standings are on the projector. Round ${state.roundNumber + 1}, “${state.nextQuizTitle}”, starts automatically in a few seconds.`;
   } else if (state.status === 'QUIZ_ENDED') {
     lobbyView.style.display = 'none';
     questionView.style.display = 'none';
+    roundBreakView.style.display = 'none';
     finishedView.style.display = 'block';
-    document.getElementById('nextRoundBtn').style.display = state.hasNextRound ? 'inline-flex' : 'none';
-    document.getElementById('nextRoundBtnText').textContent = `Start Round ${(state.roundNumber || 1) + 1}`;
-    document.getElementById('roundEndBadge').textContent = state.hasNextRound
-      ? `Round ${state.roundNumber} Complete` : 'Competition Concluded';
-    document.getElementById('roundEndTitle').textContent = state.hasNextRound
-      ? `Round ${state.roundNumber} Complete` : 'Quiz Completed';
-    document.getElementById('roundEndDescription').textContent = state.hasNextRound
-      ? 'The next round uses the next quiz file you uploaded. Team scores carry forward across the whole competition.'
-      : 'The final cumulative scores are ready. You can view the podium on the Stage Projector or export results.';
+    document.getElementById('roundEndBadge').textContent = 'Competition Concluded';
+    document.getElementById('roundEndTitle').textContent = 'Quiz Completed';
+    document.getElementById('roundEndDescription').textContent =
+      'The final cumulative scores are ready. You can view the podium on the Stage Projector or export results.';
   } else {
     // Active / Locked / Reveal / Paused
     lobbyView.style.display = 'none';
     questionView.style.display = 'block';
+    roundBreakView.style.display = 'none';
     finishedView.style.display = 'none';
-    document.getElementById('nextRoundBtn').style.display = 'none';
 
     if (state.currentQuestion) {
       renderHostQuestion(state.currentQuestion, state.status, state.evaluation);
@@ -241,6 +246,7 @@ function updateStatusBadge(status) {
     case 'QUESTION_ACTIVE': hostStatusBadge.classList.add('status-active'); break;
     case 'QUESTION_LOCKED': hostStatusBadge.classList.add('status-locked'); break;
     case 'QUESTION_REVEAL': hostStatusBadge.classList.add('status-active'); break;
+    case 'ROUND_ENDED': hostStatusBadge.textContent = 'ROUND BREAK'; hostStatusBadge.classList.add('status-locked'); break;
     case 'PAUSED': hostStatusBadge.classList.add('status-paused'); break;
     case 'QUIZ_ENDED': hostStatusBadge.classList.add('status-ended'); break;
     default: hostStatusBadge.classList.add('status-lobby');
@@ -253,10 +259,14 @@ function renderHostQuestion(q, status, evaluation) {
   monitorQuestionNumber.textContent = `Q${hostState.currentQuestionIndex + 1} / ${hostState.totalQuestions}`;
   const isLastQuestion = hostState.currentQuestionIndex >= hostState.totalQuestions - 1;
   const nextQuestionBtn = document.getElementById('nextQuestionBtn');
-  document.getElementById('nextQuestionBtnText').textContent = isLastQuestion ? 'End Round' : 'Next Question';
+  const nextLabel = isLastQuestion
+    ? (hostState.hasNextRound ? 'Next Round' : 'Finish Competition')
+    : 'Next Question';
+  document.getElementById('nextQuestionBtnText').textContent = nextLabel;
   nextQuestionBtn.disabled = isLastQuestion && status !== 'QUESTION_REVEAL';
   nextQuestionBtn.title = isLastQuestion
-    ? 'Finish this round and show cumulative standings' : 'Move to the next question';
+    ? (hostState.hasNextRound ? 'Show cumulative standings, then load the next uploaded round' : 'Finish the competition and show final standings')
+    : 'Move to the next question';
   monitorMarks.textContent = `+${q.marks || 10} PTS`;
   monitorQuestionText.textContent = q.question;
 
@@ -455,12 +465,6 @@ function resetQuizCompetition() {
   if (confirm('Reset quiz competition back to lobby? Scores will be reset.')) {
     socket.emit('host_reset_quiz');
   }
-}
-
-function startNextRound() {
-  socket.emit('host_start_next_round', {}, (res) => {
-    if (!res || !res.success) alert(res?.error || 'Failed to start next round');
-  });
 }
 
 function toggleRegistrationLock(locked) {
