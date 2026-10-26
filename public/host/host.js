@@ -17,6 +17,7 @@ const startQuizBtn = document.getElementById('startQuizBtn');
 const questionView = document.getElementById('questionView');
 const monitorCategory = document.getElementById('monitorCategory');
 const monitorQuestionNumber = document.getElementById('monitorQuestionNumber');
+const monitorRound = document.getElementById('monitorRound');
 const monitorMarks = document.getElementById('monitorMarks');
 const hostTimerDisplay = document.getElementById('hostTimerDisplay');
 const monitorQuestionText = document.getElementById('monitorQuestionText');
@@ -40,7 +41,8 @@ const modalJoinUrl = document.getElementById('modalJoinUrl');
 
 const quizModal = document.getElementById('quizModal');
 const quizListContainer = document.getElementById('quizListContainer');
-const quizFileInput = document.getElementById('quizFileInput');
+const roundCountSelect = document.getElementById('roundCountSelect');
+const roundFileInputs = document.getElementById('roundFileInputs');
 
 const settingsModal = document.getElementById('settingsModal');
 const settingAllowChange = document.getElementById('settingAllowChange');
@@ -70,6 +72,7 @@ function initHostIcons() {
   setIcon('iconProjView', 'display', 15);
   setIcon('iconDownloadRes', 'download', 15);
   setIcon('iconReset', 'rotate', 15);
+  setIcon('iconNextRound', 'arrowRight', 15);
   setIcon('iconTeamsHeader', 'users', 18);
   setIcon('iconModalQr', 'qr', 20);
   setIcon('iconModalQuiz', 'folder', 20);
@@ -106,6 +109,17 @@ socket.on('connect', () => {
 
 socket.on('host_state_update', (state) => {
   applyHostState(state);
+});
+
+socket.on('quiz_end', (data) => {
+  if (hostState) {
+    hostState.status = 'QUIZ_ENDED';
+    hostState.teams = data.leaderboard || hostState.teams;
+    hostState.hasNextRound = Boolean(data.hasNextRound);
+    hostState.roundNumber = data.roundNumber || hostState.roundNumber;
+    hostState.totalRounds = data.totalRounds || hostState.totalRounds;
+    applyHostState(hostState);
+  }
 });
 
 socket.on('timer_tick', (data) => {
@@ -176,11 +190,21 @@ function applyHostState(state) {
     lobbyView.style.display = 'none';
     questionView.style.display = 'none';
     finishedView.style.display = 'block';
+    document.getElementById('nextRoundBtn').style.display = state.hasNextRound ? 'inline-flex' : 'none';
+    document.getElementById('nextRoundBtnText').textContent = `Start Round ${(state.roundNumber || 1) + 1}`;
+    document.getElementById('roundEndBadge').textContent = state.hasNextRound
+      ? `Round ${state.roundNumber} Complete` : 'Competition Concluded';
+    document.getElementById('roundEndTitle').textContent = state.hasNextRound
+      ? `Round ${state.roundNumber} Complete` : 'Quiz Completed';
+    document.getElementById('roundEndDescription').textContent = state.hasNextRound
+      ? 'The next round uses the next quiz file you uploaded. Team scores carry forward across the whole competition.'
+      : 'The final cumulative scores are ready. You can view the podium on the Stage Projector or export results.';
   } else {
     // Active / Locked / Reveal / Paused
     lobbyView.style.display = 'none';
     questionView.style.display = 'block';
     finishedView.style.display = 'none';
+    document.getElementById('nextRoundBtn').style.display = 'none';
 
     if (state.currentQuestion) {
       renderHostQuestion(state.currentQuestion, state.status, state.evaluation);
@@ -225,6 +249,7 @@ function updateStatusBadge(status) {
 
 function renderHostQuestion(q, status, evaluation) {
   monitorCategory.textContent = q.category || 'General';
+  monitorRound.textContent = `Round ${q.roundNumber || hostState.roundNumber || 1} / ${q.totalRounds || hostState.totalRounds || 1}`;
   monitorQuestionNumber.textContent = `Q${hostState.currentQuestionIndex + 1} / ${hostState.totalQuestions}`;
   monitorMarks.textContent = `+${q.marks || 10} PTS`;
   monitorQuestionText.textContent = q.question;
@@ -423,6 +448,12 @@ function resetQuizCompetition() {
   }
 }
 
+function startNextRound() {
+  socket.emit('host_start_next_round', {}, (res) => {
+    if (!res || !res.success) alert(res?.error || 'Failed to start next round');
+  });
+}
+
 function toggleRegistrationLock(locked) {
   socket.emit('host_toggle_registration', { locked });
 }
@@ -471,6 +502,10 @@ async function openQuizModal() {
     const data = await res.json();
     quizListContainer.innerHTML = '';
 
+    const uploadedCount = data.quizzes.filter((q) => !q.isDefault).length;
+    const clearButton = document.querySelector('#quizModal button[onclick="clearUploadedQuizzes()"]');
+    if (clearButton) clearButton.disabled = uploadedCount === 0;
+
     data.quizzes.forEach((q) => {
       const item = document.createElement('div');
       item.style.padding = '14px';
@@ -500,6 +535,19 @@ async function openQuizModal() {
   }
 }
 
+async function clearUploadedQuizzes() {
+  if (!confirm('Delete uploaded quiz files from the quiz library? The built-in default quiz will be kept.')) return;
+  try {
+    const response = await fetch('/api/quizzes/uploads', { method: 'DELETE' });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || 'Could not clear uploaded quizzes.');
+    await openQuizModal();
+    alert(`${result.deletedCount} uploaded quiz file${result.deletedCount === 1 ? '' : 's'} cleared. The default quiz was kept.`);
+  } catch (err) {
+    alert(`Could not clear uploaded quizzes: ${err.message}`);
+  }
+}
+
 function closeQuizModal() {
   quizModal.style.display = 'none';
 }
@@ -523,39 +571,60 @@ async function loadQuizFile(filename) {
   }
 }
 
-async function uploadCustomQuiz() {
-  const file = quizFileInput.files[0];
-  if (!file) {
-    alert('Please choose a .json quiz file first.');
-    return;
-  }
-
-  try {
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      try {
-        const json = JSON.parse(e.target.result);
-        const res = await fetch('/api/quizzes/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(json)
-        });
-        const data = await res.json();
-        if (data.success) {
-          alert('Custom quiz uploaded and loaded successfully!');
-          closeQuizModal();
-        } else {
-          alert(data.error || 'Failed to upload quiz');
-        }
-      } catch (pe) {
-        alert('Invalid JSON file format: ' + pe.message);
-      }
-    };
-    reader.readAsText(file);
-  } catch (err) {
-    alert('Error reading file: ' + err.message);
+function renderRoundFileInputs() {
+  const count = Number(roundCountSelect.value);
+  roundFileInputs.innerHTML = '';
+  for (let round = 1; round <= count; round += 1) {
+    const label = document.createElement('label');
+    label.style.display = 'block';
+    label.style.fontSize = '0.82rem';
+    label.textContent = `Round ${round} quiz JSON`;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.className = 'input round-file-input';
+    input.dataset.round = round;
+    input.style.marginTop = '4px';
+    label.appendChild(input);
+    roundFileInputs.appendChild(label);
   }
 }
+
+async function uploadRoundQuizzes() {
+  const files = [...roundFileInputs.querySelectorAll('input[type="file"]')];
+  if (files.some((input) => !input.files[0])) {
+    alert('Choose one quiz JSON file for every round.');
+    return;
+  }
+  try {
+    const quizzes = [];
+    for (const input of files) {
+      const quiz = JSON.parse(await input.files[0].text());
+      if (!quiz || !Array.isArray(quiz.questions) || !quiz.questions.length) {
+        throw new Error(`Round ${input.dataset.round} must contain a non-empty questions array.`);
+      }
+      const response = await fetch('/api/quizzes/upload', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...quiz, load: false })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || `Could not save round ${input.dataset.round}.`);
+      quizzes.push(quiz);
+    }
+    socket.emit('host_configure_rounds', { quizzes }, (result) => {
+      if (!result || !result.success) {
+        alert(result?.error || 'Could not configure rounds.');
+        return;
+      }
+      alert(`Configured ${result.totalRounds} rounds. Start Competition when teams are ready.`);
+      closeQuizModal();
+    });
+  } catch (err) {
+    alert(`Could not upload round files: ${err.message}`);
+  }
+}
+
+renderRoundFileInputs();
 
 function openSettingsModal() {
   settingsModal.style.display = 'flex';

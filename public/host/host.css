@@ -300,25 +300,37 @@
   color: var(--ink);
 }
 
-#quizFileInput {
+.round-file-input,
+#roundCountSelect {
   width: 100%;
-  padding: 8px;
-  margin-bottom: 12px;
-  border: 1px dashed #aab9d8;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: #f8faff;
-  color: var(--muted);
-  cursor: pointer;
+  background: #fbfcfe;
+  color: var(--ink);
+  font: inherit;
   transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 }
 
-#quizFileInput:hover {
+.round-file-input {
+  border-style: dashed;
+  cursor: pointer;
+}
+
+.round-file-input:hover,
+#roundCountSelect:hover {
   border-color: var(--primary);
   background: #eef2ff;
   box-shadow: 0 0 0 3px rgba(63, 99, 243, 0.1);
 }
 
-#quizFileInput::file-selector-button {
+.round-file-input:focus-visible,
+#roundCountSelect:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.round-file-input::file-selector-button {
   margin-right: 12px;
   padding: 7px 12px;
   border: 0;
@@ -329,6 +341,6 @@
   cursor: pointer;
 }
 
-#quizFileInput::file-selector-button:hover {
+.round-file-input::file-selector-button:hover {
   background: var(--primary-dark);
 }

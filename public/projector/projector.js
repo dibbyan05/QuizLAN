@@ -21,6 +21,7 @@ const projectorLobbyGrid = document.getElementById('projectorLobbyGrid');
 const projectorQuestionView = document.getElementById('projectorQuestionView');
 const projCat = document.getElementById('projCat');
 const projQNum = document.getElementById('projQNum');
+const projRound = document.getElementById('projRound');
 const projMarks = document.getElementById('projMarks');
 const projQText = document.getElementById('projQText');
 const projOptionsGrid = document.getElementById('projOptionsGrid');
@@ -90,7 +91,7 @@ socket.on('answer_reveal', (evaluation) => {
 });
 
 socket.on('quiz_end', (data) => {
-  renderProjectorEnded(data.leaderboard);
+  renderProjectorEnded(data.leaderboard, data);
 });
 
 socket.on('team_list_update', (data) => {
@@ -112,7 +113,7 @@ function applyProjectorState(state) {
     projectorLobby.style.display = 'none';
     projectorQuestionView.style.display = 'none';
     projectorEndedView.style.display = 'block';
-    renderProjectorEnded(state.teams || []);
+    renderProjectorEnded(state.teams || [], state);
   } else {
     // Question active, locked, reveal, paused
     projectorLobby.style.display = 'none';
@@ -138,7 +139,9 @@ function applyProjectorState(state) {
 }
 
 function renderProjectorQuestion(q) {
+  if (q.quizTitle) projectorQuizTitle.textContent = q.quizTitle;
   projCat.textContent = q.category || 'General';
+  projRound.textContent = `Round ${q.roundNumber || 1} / ${q.totalRounds || 1}`;
   projQNum.textContent = `Question ${q.questionNumber} / ${q.totalQuestions}`;
   projMarks.textContent = `+${q.marks || 10} PTS`;
   projQText.textContent = q.question;
@@ -250,12 +253,20 @@ function renderLobbyTeams(teams) {
   });
 }
 
-function renderProjectorEnded(leaderboard) {
+function renderProjectorEnded(leaderboard, roundInfo = {}) {
   projectorLobby.style.display = 'none';
   projectorQuestionView.style.display = 'none';
   projectorEndedView.style.display = 'block';
 
   window.quizAudio.playFanfare();
+  const isFinal = !roundInfo.hasNextRound;
+  const roundLabel = document.getElementById('projectorRoundLabel');
+  const rankingTitle = document.getElementById('projectorRankingTitle');
+  const rankingLabel = document.getElementById('projectorRankingLabel');
+  if (roundLabel) roundLabel.textContent = roundInfo.totalRounds > 1
+    ? `Round ${roundInfo.roundNumber} Complete` : 'Competition Concluded';
+  if (rankingTitle) rankingTitle.textContent = isFinal ? 'Final' : 'Round';
+  if (rankingLabel) rankingLabel.textContent = isFinal ? 'Champions' : 'Standings';
 
   // Populate Podium 1st, 2nd, 3rd
   if (leaderboard.length >= 1) {

@@ -85,6 +85,7 @@
         <div style="display: flex; align-items: center; justify-content: space-between;">
           <span class="badge badge-purple" style="font-size: 0.95rem; padding: 6px 16px;" id="projCat">Category</span>
           <div style="display: flex; gap: 10px;">
+            <span class="badge badge-yellow" style="font-size: 0.95rem; padding: 6px 16px;" id="projRound">Round 1 / 1</span>
             <span class="badge badge-cyan" style="font-size: 0.95rem; padding: 6px 16px;" id="projQNum">Q1 / 10</span>
             <span class="badge badge-green" style="font-size: 0.95rem; padding: 6px 16px;" id="projMarks">+10 PTS</span>
           </div>
@@ -103,10 +104,10 @@
     <!-- SECTION 3: GRAND PODIUM & FINALS -->
     <main id="projectorEndedView" class="glass-panel" style="display: none; padding: 60px 40px; text-align: center;">
       <div class="badge badge-yellow" style="font-size: 1rem; padding: 6px 20px; margin-bottom: 20px;">
-        Competition Concluded
+        <span id="projectorRoundLabel">Competition Concluded</span>
       </div>
       <h1 style="font-size: clamp(2.5rem, 5vw, 4rem); font-weight: 800; margin-bottom: 20px;">
-        Final <span class="text-gold">Champions</span> Podium
+        <span id="projectorRankingTitle">Final</span> <span class="text-gold" id="projectorRankingLabel">Champions</span> Podium
       </h1>
 
       <!-- 3D Style Stage Podium -->

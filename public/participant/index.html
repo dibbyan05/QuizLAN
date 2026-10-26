@@ -148,16 +148,16 @@
 
     <!-- SECTION 5: QUIZ ENDED / PODIUM -->
     <section id="endedSection" class="glass-panel" style="padding: 32px 20px; text-align: center; display: none;">
-      <div class="badge badge-yellow" style="margin-bottom: 12px;">Competition Completed</div>
+      <div class="badge badge-yellow" id="participantEndBadge" style="margin-bottom: 12px;">Competition Completed</div>
       <h1 style="font-size: 2rem; font-weight: 800; margin-bottom: 6px;">
-        Final <span class="text-gold">Standings</span>
+        <span id="participantStandingsTitle">Final Standings</span>
       </h1>
-      <p style="color: var(--muted); font-size: 0.95rem; margin-bottom: 24px;">
+      <p id="participantEndDescription" style="color: var(--muted); font-size: 0.95rem; margin-bottom: 24px;">
         Here are the official results from the Quiz Master.
       </p>
 
       <div style="background: #f8fafd; border: 1px solid var(--line); border-radius: 16px; padding: 22px; margin-bottom: 24px;">
-        <div style="font-size: 0.82rem; text-transform: uppercase; color: var(--muted); font-weight: 700; margin-bottom: 4px;">Your Final Rank</div>
+        <div id="participantRankLabel" style="font-size: 0.82rem; text-transform: uppercase; color: var(--muted); font-weight: 700; margin-bottom: 4px;">Your Final Rank</div>
         <div id="finalRankDisplay" style="font-size: 2.2rem; font-weight: 800; color: var(--primary);">2nd Place</div>
         <div id="finalScoreDisplay" style="font-size: 1.1rem; color: var(--ink); font-weight: 700; margin-top: 4px;">70 Points</div>
       </div>

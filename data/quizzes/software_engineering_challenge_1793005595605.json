@@ -1,0 +1,160 @@
+{
+  "title": "Software Engineering Challenge",
+  "description": "Offline LAN Quiz Competition - Round 1: Programming & Software Engineering",
+  "defaultDuration": 15,
+  "defaultMarks": 10,
+  "negativeMarking": 0,
+  "allowChangeAnswer": false,
+  "questions": [
+    {
+      "id": "Q001",
+      "question": "Which HTTP status code indicates that the requested resource was not found?",
+      "options": [
+        "200",
+        "301",
+        "404",
+        "500"
+      ],
+      "correctAnswer": 2,
+      "marks": 10,
+      "duration": 15,
+      "category": "Web Development",
+      "explanation": "404 Not Found means the server cannot find the requested resource."
+    },
+    {
+      "id": "Q002",
+      "question": "Which data structure follows the Last-In-First-Out (LIFO) principle?",
+      "options": [
+        "Queue",
+        "Stack",
+        "Heap",
+        "Linked List"
+      ],
+      "correctAnswer": 1,
+      "marks": 10,
+      "duration": 15,
+      "category": "Data Structures",
+      "explanation": "A stack removes the most recently added element first (push/pop at the same end)."
+    },
+    {
+      "id": "Q003",
+      "question": "Which sorting algorithm guarantees O(N log N) time complexity even in the worst case?",
+      "options": [
+        "Quick Sort",
+        "Bubble Sort",
+        "Merge Sort",
+        "Insertion Sort"
+      ],
+      "correctAnswer": 2,
+      "marks": 10,
+      "duration": 15,
+      "category": "Algorithms",
+      "explanation": "Merge Sort always divides the array in half and merges in linear time, giving O(N log N) in all cases."
+    },
+    {
+      "id": "Q004",
+      "question": "In Python, which keyword is used to define a generator function?",
+      "options": [
+        "return",
+        "yield",
+        "lambda",
+        "async"
+      ],
+      "correctAnswer": 1,
+      "marks": 10,
+      "duration": 15,
+      "category": "Programming",
+      "explanation": "'yield' pauses a function and produces a value lazily, turning it into a generator."
+    },
+    {
+      "id": "Q005",
+      "question": "In the SOLID principles, what does the letter 'S' stand for?",
+      "options": [
+        "Single Responsibility Principle",
+        "Strict Typing Principle",
+        "Separation of Services",
+        "Stateless Design Principle"
+      ],
+      "correctAnswer": 0,
+      "marks": 10,
+      "duration": 15,
+      "category": "Software Engineering",
+      "explanation": "The Single Responsibility Principle states a class should have only one reason to change."
+    },
+    {
+      "id": "Q006",
+      "question": "Which Git command integrates changes from another branch into the current branch?",
+      "options": [
+        "git fetch",
+        "git merge",
+        "git stash",
+        "git blame"
+      ],
+      "correctAnswer": 1,
+      "marks": 10,
+      "duration": 15,
+      "category": "Version Control",
+      "explanation": "'git merge' combines the history of the specified branch into the current branch."
+    },
+    {
+      "id": "Q007",
+      "question": "Which SQL clause is used to filter groups after aggregation?",
+      "options": [
+        "WHERE",
+        "GROUP BY",
+        "HAVING",
+        "ORDER BY"
+      ],
+      "correctAnswer": 2,
+      "marks": 10,
+      "duration": 15,
+      "category": "Database Systems",
+      "explanation": "HAVING filters grouped results, whereas WHERE filters rows before grouping."
+    },
+    {
+      "id": "Q008",
+      "question": "What is the space complexity (call stack depth) of a naive recursive Fibonacci function for input N?",
+      "options": [
+        "O(1)",
+        "O(log N)",
+        "O(N)",
+        "O(2^N)"
+      ],
+      "correctAnswer": 2,
+      "marks": 10,
+      "duration": 15,
+      "category": "Algorithms",
+      "explanation": "The recursion depth reaches at most N frames, so stack space is O(N) even though time is exponential."
+    },
+    {
+      "id": "Q009",
+      "question": "Which design pattern ensures a class has only one instance and provides a global access point to it?",
+      "options": [
+        "Factory",
+        "Observer",
+        "Singleton",
+        "Decorator"
+      ],
+      "correctAnswer": 2,
+      "marks": 10,
+      "duration": 15,
+      "category": "Design Patterns",
+      "explanation": "The Singleton pattern restricts instantiation to a single object."
+    },
+    {
+      "id": "Q010",
+      "question": "In JavaScript, which keyword declares a block-scoped variable that cannot be reassigned?",
+      "options": [
+        "var",
+        "let",
+        "const",
+        "static"
+      ],
+      "correctAnswer": 2,
+      "marks": 10,
+      "duration": 15,
+      "category": "Programming",
+      "explanation": "'const' creates a block-scoped binding that cannot be reassigned after initialization."
+    }
+  ]
+}

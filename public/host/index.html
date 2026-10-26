@@ -87,6 +87,7 @@
           <div class="question-monitor-header">
             <div style="display: flex; gap: 8px; align-items: center;">
               <span class="badge badge-purple" id="monitorCategory">Computer Science</span>
+              <span class="badge badge-yellow" id="monitorRound">Round 1 / 1</span>
               <span class="badge badge-cyan" id="monitorQuestionNumber">Q1 / 10</span>
               <span class="badge badge-green" id="monitorMarks">+10 PTS</span>
             </div>
@@ -143,11 +144,11 @@
 
         <!-- QUIZ FINISHED VIEW -->
         <div id="finishedView" style="display: none; text-align: center; padding: 48px 20px;">
-          <div class="badge badge-yellow" style="margin-bottom: 16px;">Competition Concluded</div>
-          <h2 style="font-size: 2.2rem; font-weight: 800; margin-bottom: 12px; letter-spacing: -0.03em;">
+          <div class="badge badge-yellow" id="roundEndBadge" style="margin-bottom: 16px;">Competition Concluded</div>
+          <h2 id="roundEndTitle" style="font-size: 2.2rem; font-weight: 800; margin-bottom: 12px; letter-spacing: -0.03em;">
             Quiz Completed
           </h2>
-          <p style="color: var(--muted); font-size: 1rem; margin-bottom: 32px;">
+          <p id="roundEndDescription" style="color: var(--muted); font-size: 1rem; margin-bottom: 32px;">
             The final scores have been calculated. You can view the podium on the Stage Projector or export results.
           </p>
           <div style="display: flex; justify-content: center; gap: 14px; flex-wrap: wrap;">
@@ -159,6 +160,9 @@
             </a>
             <button class="button button-secondary" onclick="resetQuizCompetition()">
               <span id="iconReset"></span> <span>Reset Competition</span>
+            </button>
+            <button class="button button-primary" id="nextRoundBtn" onclick="startNextRound()" style="display: none;">
+              <span id="nextRoundBtnText">Start Next Round</span> <span id="iconNextRound"></span>
             </button>
           </div>
         </div>
@@ -245,7 +249,7 @@
 
   <!-- MODAL: Quiz Selector & Upload -->
   <div class="modal-overlay" id="quizModal">
-    <div class="modal-content" style="max-width: 600px;">
+    <div class="modal-content" style="max-width: 600px; max-height: 90vh; overflow-y: auto;">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
         <h3 style="font-size: 1.25rem; font-weight: 800; margin: 0; display: flex; align-items: center; gap: 8px;">
           <span id="iconModalQuiz"></span> <span>Load or Upload Quiz</span>
@@ -254,18 +258,23 @@
       </div>
 
       <div style="margin-bottom: 24px;">
-        <h4 style="font-size: 0.92rem; font-weight: 800; margin: 0 0 10px; color: var(--primary); text-transform: uppercase; letter-spacing: 0.05em;">Available Quizzes on Host</h4>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px;">
+          <h4 style="font-size: 0.92rem; font-weight: 800; margin: 0; color: var(--primary); text-transform: uppercase; letter-spacing: 0.05em;">Available Quizzes on Host</h4>
+          <button class="button button-quiet" onclick="clearUploadedQuizzes()" style="min-height: 34px; padding: 0 10px; font-size: 0.78rem;">Clear Uploaded Quizzes</button>
+        </div>
         <div id="quizListContainer" style="display: flex; flex-direction: column; gap: 8px; max-height: 200px; overflow-y: auto;">
           <!-- Dynamically populated quiz list -->
         </div>
       </div>
 
-      <div style="border-top: 1px solid var(--line); padding-top: 20px;">
-        <h4 style="font-size: 0.92rem; font-weight: 800; margin: 0 0 10px; color: var(--success); text-transform: uppercase; letter-spacing: 0.05em;">Upload Custom Quiz JSON</h4>
-        <input type="file" id="quizFileInput" accept=".json" class="input">
-        <button class="button btn-success" onclick="uploadCustomQuiz()" style="width: 100%;">
-          Upload & Load Quiz
-        </button>
+      <div style="border-top: 1px solid var(--line); padding-top: 20px; margin-top: 20px;">
+        <h4 style="font-size: 0.92rem; font-weight: 800; margin: 0 0 10px; color: var(--primary); text-transform: uppercase; letter-spacing: 0.05em;">Competition Rounds</h4>
+        <label for="roundCountSelect" style="display: block; font-size: 0.85rem; margin-bottom: 8px;">How many rounds? (2 to 10)</label>
+        <select id="roundCountSelect" class="input" onchange="renderRoundFileInputs()" style="margin-bottom: 10px;">
+          <option value="2">2 rounds</option><option value="3">3 rounds</option><option value="4">4 rounds</option><option value="5">5 rounds</option><option value="6">6 rounds</option><option value="10">10 rounds</option>
+        </select>
+        <div id="roundFileInputs" style="display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto;"></div>
+        <button class="button button-secondary" onclick="uploadRoundQuizzes()" style="width: 100%; margin-top: 10px;">Upload Quiz Files for All Rounds</button>
       </div>
     </div>
   </div>

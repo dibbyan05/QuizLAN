@@ -124,6 +124,7 @@ app.get('/api/quizzes', (req, res) => {
         const content = JSON.parse(fs.readFileSync(path.join(quizzesDir, file), 'utf8'));
         quizzes.push({
           filename: file,
+          isDefault: file === 'quiz.json',
           title: content.title || file,
           description: content.description || '',
           questionCount: content.questions ? content.questions.length : 0,
@@ -137,6 +138,22 @@ app.get('/api/quizzes', (req, res) => {
     res.json({ quizzes });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// API: Clear uploaded quiz files while preserving the bundled default quiz
+app.delete('/api/quizzes/uploads', (req, res) => {
+  try {
+    if (!fs.existsSync(quizzesDir)) return res.json({ success: true, deletedCount: 0 });
+    const uploadedFiles = fs.readdirSync(quizzesDir).filter((file) =>
+      file.endsWith('.json') && file !== 'quiz.json' && /_\d{13}\.json$/.test(file)
+    );
+    for (const file of uploadedFiles) {
+      fs.unlinkSync(path.join(quizzesDir, file));
+    }
+    res.json({ success: true, deletedCount: uploadedFiles.length });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -181,10 +198,12 @@ app.post('/api/quizzes/upload', (req, res) => {
     const filename = `${safeTitle || 'custom_quiz'}_${Date.now()}.json`;
     const targetPath = path.join(quizzesDir, filename);
 
-    fs.writeFileSync(targetPath, JSON.stringify(quizData, null, 2), 'utf8');
+    const shouldLoad = req.body.load !== false;
+    const { load: _load, ...storedQuizData } = quizData;
+    fs.writeFileSync(targetPath, JSON.stringify(storedQuizData, null, 2), 'utf8');
 
-    const result = quizEngine.loadQuiz(quizData);
-    io.to('host_room').emit('host_state_update', quizEngine.getHostState());
+    const result = shouldLoad ? quizEngine.loadQuiz(storedQuizData) : { success: true };
+    if (shouldLoad) io.to('host_room').emit('host_state_update', quizEngine.getHostState());
 
     res.json({
       success: true,

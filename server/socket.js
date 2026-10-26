@@ -71,8 +71,16 @@ export function setupSocketIO(io, quizEngine, teamManager) {
     io.to('host_room').emit('host_answer_reveal', evaluation);
   });
 
-  quizEngine.setEventHandler('onQuizEnd', (leaderboard) => {
-    io.emit('quiz_end', { leaderboard });
+  quizEngine.setEventHandler('onQuizEnd', (leaderboard, roundInfo) => {
+    const roundEnd = { leaderboard, ...roundInfo };
+    if (roundInfo && roundInfo.hasNextRound) {
+      // A round boundary is still part of the same competition. Keep participants
+      // on their answer result until the host starts the next uploaded round.
+      io.to('projector_room').emit('quiz_end', roundEnd);
+      io.to('host_room').emit('quiz_end', roundEnd);
+    } else {
+      io.emit('quiz_end', roundEnd);
+    }
     io.to('host_room').emit('host_state_update', quizEngine.getHostState());
   });
 
@@ -184,6 +192,16 @@ export function setupSocketIO(io, quizEngine, teamManager) {
       if (typeof callback === 'function') callback(result);
     });
 
+    socket.on('host_configure_rounds', (data, callback) => {
+      const result = quizEngine.configureRounds(data && data.quizzes);
+      if (typeof callback === 'function') callback(result);
+    });
+
+    socket.on('host_start_next_round', (data, callback) => {
+      const result = quizEngine.startNextRound();
+      if (typeof callback === 'function') callback(result);
+    });
+
     socket.on('host_start_question', (data, callback) => {
       const index = data && data.index !== undefined ? data.index : quizEngine.currentQuestionIndex;
       const result = quizEngine.startQuestion(index);
@@ -279,6 +297,9 @@ export function setupSocketIO(io, quizEngine, teamManager) {
       const projectorState = {
         status: quizEngine.status,
         quizTitle: quizEngine.quizData ? quizEngine.quizData.title : 'QuizLAN',
+        roundNumber: quizEngine.currentRoundIndex + 1,
+        totalRounds: quizEngine.roundQuizzes ? quizEngine.roundQuizzes.length : 1,
+        hasNextRound: Boolean(quizEngine.roundQuizzes && quizEngine.currentRoundIndex < quizEngine.roundQuizzes.length - 1),
         currentQuestionIndex: quizEngine.currentQuestionIndex,
         totalQuestions: quizEngine.quizData ? quizEngine.quizData.questions.length : 0,
         question: quizEngine.getPublicQuestion(),

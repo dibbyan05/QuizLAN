@@ -18,6 +18,8 @@ class QuizEngine {
     this.previousStatusBeforePause = null;
 
     this.quizData = null;
+    this.roundQuizzes = null;
+    this.currentRoundIndex = 0;
     this.currentQuestionIndex = 0;
     this.currentEvaluation = null;
 
@@ -56,6 +58,8 @@ class QuizEngine {
     }
 
     this.quizData = quizData;
+    this.roundQuizzes = null;
+    this.currentRoundIndex = 0;
     this.currentQuestionIndex = 0;
     this.status = QuizStatus.LOBBY;
     this.currentEvaluation = null;
@@ -74,6 +78,47 @@ class QuizEngine {
     return { success: true, totalQuestions: quizData.questions.length };
   }
 
+  configureRounds(roundQuizzes) {
+    if (this.status !== QuizStatus.LOBBY) {
+      return { success: false, error: 'Rounds can only be configured from the lobby.' };
+    }
+    if (!Array.isArray(roundQuizzes) || roundQuizzes.length < 2 || roundQuizzes.length > 10 ||
+        roundQuizzes.some((quiz) => !quiz || !Array.isArray(quiz.questions) || quiz.questions.length === 0)) {
+      return { success: false, error: 'Rounds must contain between 2 and 10 valid quizzes.' };
+    }
+    this.roundQuizzes = roundQuizzes;
+    this.currentRoundIndex = 0;
+    this.quizData = roundQuizzes[0];
+    this.currentQuestionIndex = 0;
+    this.currentEvaluation = null;
+    this.status = QuizStatus.LOBBY;
+    this.timer.stop();
+    this.teamManager.clearCurrentAnswers();
+    this.events.onStateChange(this.status);
+    return { success: true, totalRounds: roundQuizzes.length };
+  }
+
+  startNextRound() {
+    if (this.status !== QuizStatus.QUIZ_ENDED || !this.roundQuizzes || this.currentRoundIndex >= this.roundQuizzes.length - 1) {
+      return { success: false, error: 'There is no next round to start.' };
+    }
+    this.currentRoundIndex += 1;
+    this.quizData = this.roundQuizzes[this.currentRoundIndex];
+    if (this.quizData.negativeMarking !== undefined) {
+      this.settings.negativeMarking = this.quizData.negativeMarking;
+    }
+    if (this.quizData.allowChangeAnswer !== undefined) {
+      this.settings.allowChangeAnswer = this.quizData.allowChangeAnswer;
+    }
+    this.currentQuestionIndex = 0;
+    this.currentEvaluation = null;
+    this.teamManager.clearCurrentAnswers();
+    this.status = QuizStatus.LOBBY;
+    this.events.onStateChange(this.status);
+    this.events.onTeamListUpdate();
+    return this.startQuestion(0);
+  }
+
   updateSettings(newSettings) {
     this.settings = { ...this.settings, ...newSettings };
     return this.settings;
@@ -89,7 +134,7 @@ class QuizEngine {
     }
 
     this.teamManager.registrationLocked = true;
-    this.teamManager.resetAllScores();
+    if (!this.roundQuizzes || this.currentRoundIndex === 0) this.teamManager.resetAllScores();
     this.currentQuestionIndex = 0;
 
     return this.startQuestion(0);
@@ -239,7 +284,11 @@ class QuizEngine {
     this.status = QuizStatus.QUIZ_ENDED;
     const finalLeaderboard = this.teamManager.getAllTeamsSummary();
 
-    this.events.onQuizEnd(finalLeaderboard);
+    this.events.onQuizEnd(finalLeaderboard, {
+      roundNumber: this.currentRoundIndex + 1,
+      totalRounds: this.roundQuizzes ? this.roundQuizzes.length : 1,
+      hasNextRound: Boolean(this.roundQuizzes && this.currentRoundIndex < this.roundQuizzes.length - 1)
+    });
     this.events.onStateChange(this.status);
     this.events.onTeamListUpdate();
 
@@ -253,6 +302,8 @@ class QuizEngine {
     this.status = QuizStatus.LOBBY;
     this.currentQuestionIndex = 0;
     this.currentEvaluation = null;
+    this.roundQuizzes = null;
+    this.currentRoundIndex = 0;
     this.teamManager.clearCurrentAnswers();
     this.teamManager.resetAllScores();
     this.teamManager.registrationLocked = false;
@@ -334,8 +385,11 @@ class QuizEngine {
 
     return {
       id: q.id,
+      quizTitle: this.quizData ? this.quizData.title : 'QuizLAN',
       questionNumber: this.currentQuestionIndex + 1,
       totalQuestions: this.quizData ? this.quizData.questions.length : 0,
+      roundNumber: this.currentRoundIndex + 1,
+      totalRounds: this.roundQuizzes ? this.roundQuizzes.length : 1,
       question: q.question,
       options: q.options,
       marks: q.marks || this.quizData.defaultMarks || 10,
@@ -355,7 +409,10 @@ class QuizEngine {
       timer: this.timer.getState(),
       settings: {
         allowChangeAnswer: this.settings.allowChangeAnswer
-      }
+      },
+      roundNumber: this.currentRoundIndex + 1,
+      totalRounds: this.roundQuizzes ? this.roundQuizzes.length : 1,
+      hasNextRound: Boolean(this.roundQuizzes && this.currentRoundIndex < this.roundQuizzes.length - 1)
     };
 
     if (team) {
@@ -402,6 +459,9 @@ class QuizEngine {
     return {
       status: this.status,
       quizTitle: this.quizData ? this.quizData.title : 'No Quiz Loaded',
+      roundNumber: this.currentRoundIndex + 1,
+      totalRounds: this.roundQuizzes ? this.roundQuizzes.length : 1,
+      hasNextRound: Boolean(this.roundQuizzes && this.currentRoundIndex < this.roundQuizzes.length - 1),
       quizDescription: this.quizData ? this.quizData.description : '',
       currentQuestionIndex: this.currentQuestionIndex,
       totalQuestions: this.quizData ? this.quizData.questions.length : 0,

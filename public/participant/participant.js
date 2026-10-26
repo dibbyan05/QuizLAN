@@ -195,7 +195,7 @@ function applyParticipantState(state) {
 
     case 'QUIZ_ENDED':
       if (state.leaderboard) {
-        renderEnded(state.leaderboard);
+        renderEnded(state.leaderboard, state);
       }
       break;
 
@@ -355,9 +355,18 @@ function renderReveal(evaluation, teamResult) {
 }
 
 // Quiz Ended / Leaderboard
-function renderEnded(leaderboard) {
+function renderEnded(leaderboard, roundInfo = {}) {
   showScreen('ended');
-  window.quizAudio.playFanfare();
+  if (!roundInfo.hasNextRound) window.quizAudio.playFanfare();
+  document.getElementById('participantEndBadge').textContent = roundInfo.hasNextRound
+    ? `Round ${roundInfo.roundNumber} Complete` : 'Competition Completed';
+  document.getElementById('participantStandingsTitle').textContent = roundInfo.hasNextRound
+    ? 'Cumulative Standings' : 'Final Standings';
+  document.getElementById('participantEndDescription').textContent = roundInfo.hasNextRound
+    ? 'Your score carries forward. The host will start the next round shortly.'
+    : 'Here are the official cumulative results from the Quiz Master.';
+  document.getElementById('participantRankLabel').textContent = roundInfo.hasNextRound
+    ? 'Your Current Rank' : 'Your Final Rank';
 
   // Find team's rank
   const myEntry = leaderboard.find((t) => t.id === currentTeam.id);
@@ -444,7 +453,7 @@ socket.on('team_question_result', (data) => {
 });
 
 socket.on('quiz_end', (data) => {
-  renderEnded(data.leaderboard);
+  renderEnded(data.leaderboard, data);
 });
 
 socket.on('score_adjusted', (data) => {
