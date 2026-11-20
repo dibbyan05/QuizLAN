@@ -208,13 +208,16 @@ function applyParticipantState(state) {
 // Render Question & Options
 function renderQuestion(q, timerState) {
   activeQuestion = q;
+  if (typeof q.allowChangeAnswer === 'boolean') {
+    allowChangeAnswer = q.allowChangeAnswer;
+  }
   selectedOption = null;
   isQuestionLocked = false;
   currentTimerDuration = q.duration || 15;
 
   questionCategory.textContent = q.category || 'General';
   questionNumberBadge.textContent = `Q${q.questionNumber} / ${q.totalQuestions}`;
-  questionMarksBadge.textContent = `+${q.marks || 10} PTS`;
+  questionMarksBadge.textContent = `+${q.marks ?? 10} PTS`;
   questionText.textContent = q.question;
 
   // Reset timer visuals
@@ -248,8 +251,8 @@ function handleOptionClick(index) {
   if (isQuestionLocked) return;
   if (selectedOption !== null && !allowChangeAnswer) return;
 
+  const previousSelection = selectedOption;
   selectedOption = index;
-  selectOptionUI(index);
 
   // Vibrate phone if supported
   if (navigator.vibrate) {
@@ -260,10 +263,17 @@ function handleOptionClick(index) {
 
   socket.emit('submit_answer', { optionIndex: index }, (res) => {
     if (res && res.success) {
+      selectOptionUI(index);
       submissionStatus.textContent = 'Answer submitted';
       submissionStatus.className = 'submission-status submitted';
       submissionStatus.style.display = 'block';
     } else {
+      selectedOption = previousSelection;
+      if (previousSelection !== null) {
+        selectOptionUI(previousSelection);
+      } else {
+        optionsContainer.querySelectorAll('.option-btn').forEach((button) => button.classList.remove('selected'));
+      }
       submissionStatus.textContent = res?.error || 'Submission failed';
       submissionStatus.className = 'submission-status locked';
       submissionStatus.style.display = 'block';
@@ -437,6 +447,12 @@ socket.on('timer_tick', (data) => {
 
 socket.on('question_start', (data) => {
   renderQuestion(data.question, data.timer);
+});
+
+socket.on('quiz_rules_update', (data) => {
+  if (data && typeof data.allowChangeAnswer === 'boolean') {
+    allowChangeAnswer = data.allowChangeAnswer;
+  }
 });
 
 socket.on('question_lock', () => {

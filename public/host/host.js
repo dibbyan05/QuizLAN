@@ -167,6 +167,8 @@ function applyHostState(state) {
   hostState = state;
 
   updateStatusBadge(state.status);
+  lockRegCheckbox.checked = Boolean(state.registrationLocked);
+  lockRegCheckbox.disabled = state.status !== 'LOBBY';
 
   // Update Settings in Modal
   if (state.settings) {
@@ -186,7 +188,10 @@ function applyHostState(state) {
     lobbyQuizTitle.textContent = state.quizTitle || 'QuizLAN';
     lobbyQuizDesc.textContent = state.quizDescription || 'Waiting to start...';
     lobbyTeamCount.textContent = state.teams ? state.teams.length : 0;
-    startQuizBtn.disabled = !state.teams || state.teams.length === 0;
+    startQuizBtn.disabled = !state.registrationLocked || !state.teams || state.teams.length === 0;
+    startQuizBtn.title = state.registrationLocked
+      ? 'Start the competition with the registered teams'
+      : 'Lock registration before starting the competition';
   } else if (state.status === 'ROUND_ENDED') {
     lobbyView.style.display = 'none';
     questionView.style.display = 'none';
@@ -263,11 +268,11 @@ function renderHostQuestion(q, status, evaluation) {
     ? (hostState.hasNextRound ? 'Next Round' : 'Finish Competition')
     : 'Next Question';
   document.getElementById('nextQuestionBtnText').textContent = nextLabel;
-  nextQuestionBtn.disabled = isLastQuestion && status !== 'QUESTION_REVEAL';
+  nextQuestionBtn.disabled = status !== 'QUESTION_REVEAL';
   nextQuestionBtn.title = isLastQuestion
     ? (hostState.hasNextRound ? 'Show cumulative standings, then load the next uploaded round' : 'Finish the competition and show final standings')
     : 'Move to the next question';
-  monitorMarks.textContent = `+${q.marks || 10} PTS`;
+  monitorMarks.textContent = `+${q.marks ?? 10} PTS`;
   monitorQuestionText.textContent = q.question;
 
   hostOptionsContainer.innerHTML = '';
@@ -468,7 +473,12 @@ function resetQuizCompetition() {
 }
 
 function toggleRegistrationLock(locked) {
-  socket.emit('host_toggle_registration', { locked });
+  socket.emit('host_toggle_registration', { locked }, (res) => {
+    if (!res || !res.success) {
+      lockRegCheckbox.checked = Boolean(hostState?.registrationLocked);
+      alert(res?.error || 'Could not update team registration.');
+    }
+  });
 }
 
 function adjustScore(teamId, delta) {
@@ -659,6 +669,8 @@ function saveSettings() {
     if (res && res.success) {
       alert('Competition rules updated successfully!');
       closeSettingsModal();
+    } else {
+      alert(res?.error || 'Could not update competition rules.');
     }
   });
 }

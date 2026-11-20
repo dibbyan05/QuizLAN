@@ -42,9 +42,9 @@
           <span id="iconRules"></span> <span>Rules</span>
         </button>
 
-        <!-- Export CSV -->
-        <a href="/api/export-results" class="button button-secondary" style="min-height: 38px; padding: 0 14px; font-size: 0.82rem;" title="Download Results CSV">
-          <span id="iconExport"></span> <span>Export CSV</span>
+        <!-- Export PDF -->
+        <a href="/api/export-results.pdf" class="button button-secondary" style="min-height: 38px; padding: 0 14px; font-size: 0.82rem;" title="Download Results PDF">
+          <span id="iconExport"></span> <span>Export PDF</span>
         </a>
 
         <!-- Sound Toggle -->
@@ -65,7 +65,7 @@
             Engineering & Technology Challenge
           </h2>
           <p style="color: var(--muted); font-size: 1rem; max-width: 520px; margin: 0 auto 32px;" id="lobbyQuizDesc">
-            Teams can join now over Wi-Fi. When all teams are assembled, click the button below to start the competition.
+            Teams can join over Wi-Fi. Once everyone is ready, lock registration in the Teams & Scores panel, then start the competition.
           </p>
 
           <div style="margin-bottom: 34px;">
@@ -157,14 +157,14 @@
             Quiz Completed
           </h2>
           <p id="roundEndDescription" style="color: var(--muted); font-size: 1rem; margin-bottom: 32px;">
-            The final scores have been calculated. You can view the podium on the Stage Projector or export results.
+            The final scores have been calculated. You can view the podium on the Stage Projector or download the results PDF.
           </p>
           <div style="display: flex; justify-content: center; gap: 14px; flex-wrap: wrap;">
             <a href="/projector" target="_blank" class="button button-quiet">
               <span id="iconProjView"></span> <span>Open Stage Display</span>
             </a>
-            <a href="/api/export-results" class="button btn-success">
-              <span id="iconDownloadRes"></span> <span>Download CSV Results</span>
+            <a href="/api/export-results.pdf" class="button btn-success">
+              <span id="iconDownloadRes"></span> <span>Download PDF Results</span>
             </a>
             <button class="button button-secondary" onclick="resetQuizCompetition()">
               <span id="iconReset"></span> <span>Reset Competition</span>
@@ -274,9 +274,9 @@
 
       <div style="border-top: 1px solid var(--line); padding-top: 20px; margin-top: 20px;">
         <h4 style="font-size: 0.92rem; font-weight: 800; margin: 0 0 10px; color: var(--primary); text-transform: uppercase; letter-spacing: 0.05em;">Competition Rounds</h4>
-        <label for="roundCountSelect" style="display: block; font-size: 0.85rem; margin-bottom: 8px;">How many rounds? (2 to 10)</label>
+        <label for="roundCountSelect" style="display: block; font-size: 0.85rem; margin-bottom: 8px;">How many rounds? (1 to 10)</label>
         <select id="roundCountSelect" class="input" onchange="renderRoundFileInputs()" style="margin-bottom: 10px;">
-          <option value="2">2 rounds</option><option value="3">3 rounds</option><option value="4">4 rounds</option><option value="5">5 rounds</option><option value="6">6 rounds</option><option value="10">10 rounds</option>
+          <option value="1">1 round</option><option value="2">2 rounds</option><option value="3">3 rounds</option><option value="4">4 rounds</option><option value="5">5 rounds</option><option value="6">6 rounds</option><option value="7">7 rounds</option><option value="8">8 rounds</option><option value="9">9 rounds</option><option value="10">10 rounds</option>
         </select>
         <div id="roundFileInputs" style="display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto;"></div>
         <button class="button button-secondary" onclick="uploadRoundQuizzes()" style="width: 100%; margin-top: 10px;">Upload Quiz Files for All Rounds</button>

@@ -7,8 +7,8 @@ class AnswerEvaluator {
    * @returns {Object} Evaluation summary
    */
   static evaluateQuestion(question, teamManager, options = {}) {
-    const marks = question.marks || options.defaultMarks || 10;
-    const negativeMarking = options.negativeMarking ?? question.negativeMarking ?? 0;
+    const marks = question.marks ?? options.defaultMarks ?? 10;
+    const negativeMarking = question.negativeMarking ?? options.negativeMarking ?? 0;
     const correctAnswerIndex = question.correctAnswer;
     const correctAnswerText = question.options[correctAnswerIndex] || '';
 

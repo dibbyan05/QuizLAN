@@ -25,6 +25,9 @@ const projRound = document.getElementById('projRound');
 const projMarks = document.getElementById('projMarks');
 const projQText = document.getElementById('projQText');
 const projOptionsGrid = document.getElementById('projOptionsGrid');
+const projectorCorrectAnswer = document.getElementById('projectorCorrectAnswer');
+const projectorCorrectAnswerText = document.getElementById('projectorCorrectAnswerText');
+const projectorLeadersList = document.getElementById('projectorLeadersList');
 
 const projectorEndedView = document.getElementById('projectorEndedView');
 const podiumFirstName = document.getElementById('podiumFirstName');
@@ -76,6 +79,9 @@ socket.on('question_start', (data) => {
   projectorQuestionView.style.display = 'block';
   projectorEndedView.style.display = 'none';
   activeQuestion = data.question;
+  projectorCorrectAnswer.hidden = true;
+  projectorCorrectAnswerText.textContent = '';
+  projectorTimerRing.classList.remove('finished');
   renderProjectorQuestion(data.question);
   if (data.timer) {
     updateProjectorTimer(data.timer.remainingSec, data.timer.durationSec);
@@ -87,6 +93,7 @@ socket.on('question_lock', (data) => {
   projectorTimerNum.textContent = '0';
   projectorProgressRing.style.strokeDashoffset = CIRCUMFERENCE;
   projectorTimerRing.classList.remove('warning');
+  projectorTimerRing.classList.add('finished');
 });
 
 socket.on('answer_reveal', (evaluation) => {
@@ -115,6 +122,7 @@ function applyProjectorState(state) {
     projectorLobby.style.display = 'block';
     projectorQuestionView.style.display = 'none';
     projectorEndedView.style.display = 'none';
+    projectorCorrectAnswer.hidden = true;
     renderLobbyTeams(state.teams || []);
   } else if (state.status === 'ROUND_ENDED' || state.status === 'QUIZ_ENDED') {
     projectorLobby.style.display = 'none';
@@ -129,7 +137,7 @@ function applyProjectorState(state) {
 
     if (state.question) {
       renderProjectorQuestion(state.question);
-      if (state.evaluation) {
+      if (state.status === 'QUESTION_REVEAL' && state.evaluation) {
         renderProjectorReveal(state.evaluation);
       }
     }
@@ -146,15 +154,17 @@ function applyProjectorState(state) {
 }
 
 function renderProjectorQuestion(q) {
+  if (!q) return;
+  activeQuestion = q;
   if (q.quizTitle) projectorQuizTitle.textContent = q.quizTitle;
   projCat.textContent = q.category || 'General';
   projRound.textContent = `Round ${q.roundNumber || 1} / ${q.totalRounds || 1}`;
   projQNum.textContent = `Question ${q.questionNumber} / ${q.totalQuestions}`;
-  projMarks.textContent = `+${q.marks || 10} PTS`;
+  projMarks.textContent = `+${q.marks ?? 10} PTS`;
   projQText.textContent = q.question;
 
   projOptionsGrid.innerHTML = '';
-  const letters = ['A', 'B', 'C', 'D'];
+  const letters = q.options.map((_, index) => optionLetter(index));
 
   q.options.forEach((optText, index) => {
     const card = document.createElement('div');
@@ -172,8 +182,11 @@ function renderProjectorQuestion(q) {
 }
 
 function renderProjectorReveal(evaluation) {
-  const letters = ['A', 'B', 'C', 'D'];
+  if (!evaluation) return;
   const correctIdx = evaluation.correctAnswerIndex;
+  const correctText = evaluation.correctAnswerText || activeQuestion?.options?.[correctIdx] || '';
+  projectorCorrectAnswerText.textContent = `${optionLetter(correctIdx)} · ${correctText}`;
+  projectorCorrectAnswer.hidden = false;
 
   // Highlight options and show distribution
   evaluation.optionDistribution.forEach((count, idx) => {
@@ -201,9 +214,16 @@ function renderProjectorReveal(evaluation) {
 }
 
 function updateProjectorTimer(remainingSec, totalSec) {
-  projectorTimerNum.textContent = remainingSec;
+  projectorTimerNum.textContent = Math.max(0, remainingSec);
   const progress = totalSec > 0 ? (totalSec - remainingSec) / totalSec : 1;
-  projectorProgressRing.style.strokeDashoffset = CIRCUMFERENCE * progress;
+  projectorProgressRing.style.strokeDashoffset = CIRCUMFERENCE * Math.min(1, Math.max(0, progress));
+
+  if (remainingSec <= 0) {
+    projectorTimerRing.classList.remove('warning');
+    projectorTimerRing.classList.add('finished');
+    return;
+  }
+  projectorTimerRing.classList.remove('finished');
 
   if (remainingSec <= 3 && remainingSec > 0) {
     projectorTimerRing.classList.add('warning');
@@ -220,10 +240,55 @@ function updateProjectorTeams(data) {
   const total = data.teams ? data.teams.length : 0;
   const answered = data.answeredCount || 0;
   projAnsweredCounter.textContent = `Live Responses: ${answered} / ${total} Teams Answered`;
+  renderProjectorLeaders(data.teams || []);
 
   if (projectorLobby.style.display === 'block') {
     renderLobbyTeams(data.teams || []);
   }
+}
+
+function renderProjectorLeaders(teams) {
+  if (!projectorLeadersList) return;
+  const leaders = [...teams]
+    .sort((a, b) => (a.rank || Number.MAX_SAFE_INTEGER) - (b.rank || Number.MAX_SAFE_INTEGER) || b.score - a.score)
+    .filter((team, index, sorted) => (team.rank || index + 1) <= 3);
+  projectorLeadersList.replaceChildren();
+
+  if (!leaders.length) {
+    const empty = document.createElement('span');
+    empty.className = 'projector-leaders-empty';
+    empty.textContent = 'Scores appear as questions are scored.';
+    projectorLeadersList.appendChild(empty);
+    return;
+  }
+
+  leaders.forEach((team, index) => {
+    const chip = document.createElement('div');
+    chip.className = 'projector-leader-chip';
+    const rank = document.createElement('span');
+    rank.className = 'projector-leader-rank';
+    rank.textContent = `#${team.rank || index + 1}`;
+    const name = document.createElement('strong');
+    name.className = 'projector-leader-name';
+    name.textContent = team.name || team.id || 'Team';
+    const score = document.createElement('span');
+    score.className = 'projector-leader-score';
+    score.textContent = `${team.score ?? 0} PTS`;
+    chip.append(rank, name, score);
+    projectorLeadersList.appendChild(chip);
+  });
+}
+
+function optionLetter(index) {
+  if (!Number.isInteger(Number(index)) || Number(index) < 0) return '';
+  let number = Number(index) + 1;
+  let letter = '';
+  while (number > 0) {
+    number -= 1;
+    letter = String.fromCharCode(65 + number % 26) + letter;
+    number = Math.floor(number / 26);
+  }
+  return letter;
 }
 
 function renderLobbyTeams(teams) {

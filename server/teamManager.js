@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 class TeamManager {
   constructor() {
     this.teams = new Map(); // key: teamId (e.g., 'T01'), value: TeamObject
+    this.removedTeams = new Map();
     this.tokenToTeamId = new Map(); // key: sessionToken, value: teamId
     this.socketToTeamId = new Map(); // key: socketId, value: teamId
     this.nextTeamIndex = 1;
@@ -21,7 +22,11 @@ class TeamManager {
       return { success: false, error: 'Registration is currently locked by the host.' };
     }
 
-    const trimmedName = (teamName || '').trim();
+    if (typeof teamName !== 'string') {
+      return { success: false, error: 'Team name must be text.' };
+    }
+
+    const trimmedName = teamName.trim();
     if (!trimmedName) {
       return { success: false, error: 'Team name cannot be empty.' };
     }
@@ -127,6 +132,16 @@ class TeamManager {
     const team = this.teams.get(teamId);
     if (!team) return false;
 
+    this.removedTeams.set(teamId, {
+      id: team.id,
+      name: team.name,
+      connected: false,
+      removed: true,
+      score: team.score,
+      totalCorrect: team.totalCorrect,
+      totalWrong: team.totalWrong,
+      joinedAt: team.joinedAt
+    });
     if (team.sessionToken) this.tokenToTeamId.delete(team.sessionToken);
     if (team.socketId) this.socketToTeamId.delete(team.socketId);
     this.teams.delete(teamId);
@@ -137,10 +152,18 @@ class TeamManager {
     const team = this.teams.get(teamId);
     if (!team) return { success: false, error: 'Team not found' };
 
+    const submissionHistory = team.currentAnswer?.submissionHistory || [];
+    const submittedAt = Date.now();
+    submissionHistory.push({
+      optionIndex: Number(optionIndex),
+      timestamp: submittedAt,
+      remainingSec
+    });
     team.currentAnswer = {
       optionIndex: Number(optionIndex),
-      timestamp: Date.now(),
-      remainingSec
+      timestamp: submittedAt,
+      remainingSec,
+      submissionHistory
     };
 
     return { success: true, answer: team.currentAnswer };
@@ -153,6 +176,7 @@ class TeamManager {
   }
 
   resetAllScores() {
+    this.removedTeams.clear();
     for (const team of this.teams.values()) {
       team.score = 0;
       team.totalCorrect = 0;
@@ -163,6 +187,7 @@ class TeamManager {
 
   resetAll() {
     this.teams.clear();
+    this.removedTeams.clear();
     this.tokenToTeamId.clear();
     this.socketToTeamId.clear();
     this.nextTeamIndex = 1;
@@ -197,6 +222,10 @@ class TeamManager {
     }
 
     return list;
+  }
+
+  getRemovedTeamsSummary() {
+    return [...this.removedTeams.values()].map((team) => ({ ...team }));
   }
 
   getAnsweredCount() {

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Quiz Builder · QuizLAN</title>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#17233e;background:#f4f7fc;font-synthesis:none}*{box-sizing:border-box}body{margin:0}.shell{max-width:1120px;margin:auto;padding:34px 22px 64px}.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:30px}.brand{display:flex;align-items:center;gap:12px;color:inherit;text-decoration:none}.brand img{width:48px;height:48px;flex:0 0 48px;object-fit:contain;border-radius:13px}.brand h1{margin:0;font-size:1.1rem;letter-spacing:-.02em}.brand .eyebrow{display:block;color:#6e7a91;font-size:.72rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.back{display:inline-flex;align-items:center;gap:9px;padding:10px 15px;border:1px solid #dce4f0;border-radius:11px;background:rgba(255,255,255,.82);box-shadow:0 3px 10px rgba(34,53,92,.06);color:#344dc1;text-decoration:none;font-size:13px;font-weight:700;transition:all .18s ease}.back:hover{background:#fff;border-color:#bfcafa;box-shadow:0 6px 16px rgba(52,77,193,.13);transform:translateY(-1px)}.back:focus-visible{outline:3px solid #aab8ff;outline-offset:3px}.hero{margin:28px 0}.eyebrow{color:#5268cf;font-weight:750;text-transform:uppercase;letter-spacing:.12em;font-size:11px}.hero h1{font-size:clamp(32px,5vw,48px);letter-spacing:-.055em;margin:8px 0}.hero p{color:#66748e;margin:0}.layout{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(290px,.8fr);gap:22px;align-items:start}.panel,.question{background:#fff;border:1px solid #e2e8f2;border-radius:18px;box-shadow:0 10px 30px #263c6810}.panel{padding:24px;margin-bottom:18px}.panel h2{font-size:17px;margin:0 0 18px;letter-spacing:-.02em}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field{display:flex;flex-direction:column;gap:7px}.field.full{grid-column:1/-1}label{font-weight:650;font-size:12px;color:#4c5a73}input,textarea,select{width:100%;border:1px solid #dce3ef;border-radius:10px;padding:11px 12px;color:#17233e;background:#fff;font:inherit;font-size:14px;outline:none}input:focus,textarea:focus,select:focus{border-color:#677be0;box-shadow:0 0 0 3px #677be01c}textarea{resize:vertical;min-height:78px}.question{padding:20px;margin:14px 0}.qhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.qhead strong{font-size:14px}.remove{border:0;background:#fff0f0;color:#bd4242;border-radius:8px;padding:7px 10px;cursor:pointer}.option-row{display:grid;grid-template-columns:20px 1fr;align-items:center;gap:8px}.option-row input[type=radio]{accent-color:#5268cf;width:16px;height:16px}.option-row input[type=text]{margin:2px 0}.hint{font-size:11px;color:#7b879b;margin:2px 0 10px}.btn{border:0;border-radius:10px;padding:12px 16px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}.primary{background:#344dc1;color:#fff;box-shadow:0 7px 16px #344dc12b}.secondary{background:#edf1ff;color:#344dc1}.actions{display:flex;gap:10px;flex-wrap:wrap}.sticky{position:sticky;top:18px}.count{color:#73819a;font-size:12px;margin-left:auto}.preview{background:#101a32;color:#dce6ff;padding:18px;border-radius:12px;min-height:240px;max-height:420px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}.status{min-height:20px;color:#27805b;font-size:13px;margin-top:10px}.note{font-size:12px;color:#74819a;line-height:1.5;margin:12px 0 0}@media(max-width:800px){.layout{grid-template-columns:1fr}.sticky{position:static}.top{margin-bottom:20px}}@media(max-width:520px){.shell{padding:22px 14px 44px}.panel{padding:18px}.grid{grid-template-columns:1fr}.field.full{grid-column:auto}.actions .btn{flex:1}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="top"><a class="brand" href="/" aria-label="QuizLAN home"><img src="/css/Connected%20Q%20Network%20Logo.png" alt=""><span><span class="eyebrow">Real-Time Platform</span><h1>QuizLAN</h1></span></a><a class="back" href="/"><span aria-hidden="true">←</span><span>Back to home</span></a></header>
+    <section class="hero"><div class="eyebrow">Quiz authoring</div><h1>Build your quiz</h1><p>Fill in the form, choose the correct answer, then download a QuizLAN ready JSON file.</p></section>
+    <div class="layout">
+      <div>
+        <section class="panel"><h2>Quiz details</h2><div class="grid">
+          <div class="field full"><label for="title">Quiz title *</label><input id="title" placeholder="e.g. General Knowledge — Round 1" value="My Quiz"></div>
+          <div class="field full"><label for="description">Description</label><input id="description" placeholder="Optional round or topic details"></div>
+          <div class="field"><label for="defaultDuration">Default time per question (seconds)</label><input id="defaultDuration" type="number" min="1" value="15"></div>
+          <div class="field"><label for="defaultMarks">Default marks</label><input id="defaultMarks" type="number" min="0" value="10"></div>
+          <div class="field"><label for="negativeMarking">Default negative marking</label><input id="negativeMarking" type="number" min="0" step="any" value="0"></div>
+          <div class="field"><label for="allowChangeAnswer">Allow answer changes</label><select id="allowChangeAnswer"><option value="false">No</option><option value="true">Yes</option></select></div>
+        </div></section>
+        <div style="display:flex;align-items:center;gap:12px"><h2 style="margin:0">Questions</h2><span class="count" id="count"></span></div>
+        <div id="questions"></div>
+        <button class="btn secondary" id="addQuestion" type="button">＋ Add question</button>
+      </div>
+      <aside class="sticky">
+        <section class="panel"><h2>JSON preview</h2><pre class="preview" id="preview"></pre><div class="actions" style="margin-top:14px"><button class="btn primary" id="download" type="button">Download .json</button></div><div class="status" id="status" role="status"></div><p class="note">Correct answer numbers use the QuizLAN format (0 = A, 1 = B, 2 = C, 3 = D). Your file downloads to your device and can be uploaded from the host dashboard.</p></section>
+      </aside>
+    </div>
+  </main>
+  <template id="questionTemplate"><section class="question"><div class="qhead"><strong></strong><button type="button" class="remove">Remove</button></div><div class="field"><label>Question *</label><textarea class="qtext" placeholder="Type the question"></textarea></div><div class="grid" style="margin-top:15px"><div class="field full"><label>Answer options</label><p class="hint">Select the radio button beside the correct answer.</p><div class="options"></div></div><div class="field"><label>Marks</label><input class="marks" type="number" min="0" placeholder="Use quiz default"></div><div class="field"><label>Time limit (seconds)</label><input class="duration" type="number" min="1" placeholder="Use quiz default"></div><div class="field full"><label>Category</label><input class="category" placeholder="Optional"></div><div class="field full"><label>Explanation</label><textarea class="explanation" placeholder="Optional explanation shown with results"></textarea></div></div></section></template>
+  <script>
+    const questionsEl=document.getElementById('questions');
+    const preview=document.getElementById('preview');
+    const statusEl=document.getElementById('status');
+    let questionNumber=0;
+    function addQuestion(){
+      questionNumber++;
+      const node=document.getElementById('questionTemplate').content.cloneNode(true);
+      const card=node.querySelector('.question');
+      card.dataset.number=questionNumber;
+      card.querySelector('.qhead strong').textContent=`Question ${questionNumber}`;
+      const options=card.querySelector('.options');
+      ['A','B','C','D'].forEach((letter,index)=>{
+        const row=document.createElement('div');row.className='option-row';
+        const radio=document.createElement('input');radio.type='radio';radio.name=`correct-${questionNumber}`;radio.value=index;radio.setAttribute('aria-label',`Option ${letter} is correct`);if(index===0)radio.checked=true;
+        const input=document.createElement('input');input.type='text';input.className='option';input.placeholder=`Option ${letter}`;
+        row.append(radio,input);options.append(row);
+      });
+      card.querySelector('.remove').addEventListener('click',()=>{card.remove();renumber();updatePreview()});
+      card.addEventListener('input',updatePreview);card.addEventListener('change',updatePreview);
+      questionsEl.append(node);renumber();updatePreview();
+    }
+    function renumber(){[...questionsEl.querySelectorAll('.question')].forEach((card,index)=>card.querySelector('.qhead strong').textContent=`Question ${index+1}`);document.getElementById('count').textContent=`${questionsEl.children.length} question${questionsEl.children.length===1?'':'s'}`}
+    function makeQuiz(){
+      const numericValue=(id,fallback)=>{const value=Number(document.getElementById(id).value);return Number.isFinite(value)?value:fallback};
+      const quiz={title:document.getElementById('title').value.trim(),description:document.getElementById('description').value.trim(),defaultDuration:numericValue('defaultDuration',15),defaultMarks:numericValue('defaultMarks',10),negativeMarking:numericValue('negativeMarking',0),allowChangeAnswer:document.getElementById('allowChangeAnswer').value==='true',questions:[]};
+      [...questionsEl.querySelectorAll('.question')].forEach((card,index)=>{
+        const q={id:`Q${String(index+1).padStart(3,'0')}`,question:card.querySelector('.qtext').value.trim(),options:[...card.querySelectorAll('.option')].map(input=>input.value.trim()),correctAnswer:Number(card.querySelector('input[type=radio]:checked').value)};
+        const marks=card.querySelector('.marks').value;const duration=card.querySelector('.duration').value;const category=card.querySelector('.category').value.trim();const explanation=card.querySelector('.explanation').value.trim();
+        if(marks!=='')q.marks=Number(marks);if(duration!=='')q.duration=Number(duration);if(category)q.category=category;if(explanation)q.explanation=explanation;quiz.questions.push(q);
+      });return quiz;
+    }
+    function updatePreview(){preview.textContent=JSON.stringify(makeQuiz(),null,2);statusEl.textContent=''}
+    document.getElementById('addQuestion').addEventListener('click',addQuestion);
+    document.querySelectorAll('#title,#description,#defaultDuration,#defaultMarks,#negativeMarking,#allowChangeAnswer').forEach(el=>el.addEventListener('input',updatePreview));
+    document.getElementById('download').addEventListener('click',()=>{
+      const quiz=makeQuiz();
+      if(!quiz.title||quiz.questions.length===0){statusEl.style.color='#b34545';statusEl.textContent='Add a quiz title and at least one question before downloading.';return}
+      if(!Number.isFinite(quiz.defaultDuration)||quiz.defaultDuration<1||!Number.isFinite(quiz.defaultMarks)||quiz.defaultMarks<0||!Number.isFinite(quiz.negativeMarking)||quiz.negativeMarking<0){statusEl.style.color='#b34545';statusEl.textContent='Use a positive default duration and non-negative marks and negative marking.';return}
+      const incomplete=quiz.questions.findIndex(q=>!q.question||q.options.some(option=>!option));
+      if(incomplete!==-1){statusEl.style.color='#b34545';statusEl.textContent=`Complete the question text and all four options for Question ${incomplete+1}.`;return}
+      const invalidScore=incomplete<0?quiz.questions.findIndex(q=>(q.duration!==undefined&&(!Number.isFinite(q.duration)||q.duration<1))||(q.marks!==undefined&&(!Number.isFinite(q.marks)||q.marks<0))):-1;
+      if(invalidScore!==-1){statusEl.style.color='#b34545';statusEl.textContent=`Question ${invalidScore+1} must have a positive duration and non-negative marks.`;return}
+      const blob=new Blob([JSON.stringify(quiz,null,2)+'\n'],{type:'application/json'});const url=URL.createObjectURL(blob);const anchor=document.createElement('a');anchor.href=url;anchor.download=(quiz.title.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'')||'quiz')+'.json';anchor.click();URL.revokeObjectURL(url);statusEl.style.color='#27805b';statusEl.textContent='Your QuizLAN JSON file has been downloaded.';
+    });
+    addQuestion();
+  </script>
+</body>
+</html>

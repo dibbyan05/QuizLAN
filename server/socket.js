@@ -251,6 +251,10 @@ export function setupSocketIO(io, quizEngine, teamManager) {
 
     socket.on('host_toggle_registration', (data, callback) => {
       const locked = Boolean(data && data.locked);
+      if (quizEngine.status !== QuizStatus.LOBBY && !locked) {
+        if (typeof callback === 'function') callback({ success: false, error: 'Registration must stay locked after the competition starts.' });
+        return;
+      }
       teamManager.registrationLocked = locked;
       io.to('host_room').emit('host_state_update', quizEngine.getHostState());
       if (typeof callback === 'function') callback({ success: true, locked });
@@ -262,6 +266,7 @@ export function setupSocketIO(io, quizEngine, teamManager) {
       if (team && team.socketId) {
         io.to(team.socketId).emit('team_kicked', { message: 'You have been removed by the host.' });
       }
+      if (team) quizEngine.recordPendingAnswerForRemovedTeam(team);
       const success = teamManager.removeTeam(teamId);
       quizEngine.events.onTeamListUpdate();
       if (typeof callback === 'function') callback({ success });
@@ -270,8 +275,17 @@ export function setupSocketIO(io, quizEngine, teamManager) {
     socket.on('host_adjust_score', (data, callback) => {
       const { teamId, delta } = data || {};
       const team = teamManager.getTeamById(teamId);
-      if (team) {
-        team.score += Number(delta) || 0;
+      const scoreDelta = Number(delta);
+      if (!Number.isFinite(scoreDelta)) {
+        if (typeof callback === 'function') callback({ success: false, error: 'Score adjustment must be a finite number.' });
+      } else if (team) {
+        const previousScore = team.score;
+        team.score = previousScore + scoreDelta;
+        if (!Number.isFinite(team.score)) {
+          team.score = previousScore;
+          if (typeof callback === 'function') callback({ success: false, error: 'Score adjustment exceeds the supported range.' });
+          return;
+        }
         quizEngine.events.onTeamListUpdate();
         io.to(`team_${team.id}`).emit('score_adjusted', { score: team.score });
         if (typeof callback === 'function') callback({ success: true, newScore: team.score });
@@ -282,9 +296,16 @@ export function setupSocketIO(io, quizEngine, teamManager) {
 
     socket.on('host_update_settings', (data, callback) => {
       const { settings } = data || {};
-      const updated = quizEngine.updateSettings(settings || {});
-      io.to('host_room').emit('host_state_update', quizEngine.getHostState());
-      if (typeof callback === 'function') callback({ success: true, settings: updated });
+      try {
+        const updated = quizEngine.updateSettings(settings || {});
+        io.to('host_room').emit('host_state_update', quizEngine.getHostState());
+        io.emit('quiz_rules_update', {
+          allowChangeAnswer: updated.allowChangeAnswer
+        });
+        if (typeof callback === 'function') callback({ success: true, settings: updated });
+      } catch (err) {
+        if (typeof callback === 'function') callback({ success: false, error: err.message });
+      }
     });
 
     // Projector: Join Projector Room & Request Public State
@@ -305,7 +326,7 @@ export function setupSocketIO(io, quizEngine, teamManager) {
           ? teamManager.getAllTeamsSummary() : null,
         answeredCount: teamManager.getAnsweredCount(),
         totalTeams: teamManager.teams.size,
-        evaluation: quizEngine.currentEvaluation ? {
+        evaluation: quizEngine.status === QuizStatus.QUESTION_REVEAL && quizEngine.currentEvaluation ? {
           questionId: quizEngine.currentEvaluation.questionId,
           correctAnswerIndex: quizEngine.currentEvaluation.correctAnswerIndex,
           correctAnswerText: quizEngine.currentEvaluation.correctAnswerText,

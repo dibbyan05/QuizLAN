@@ -16,7 +16,7 @@ QuizLAN is a server-authoritative, real-time quiz platform designed to conduct m
 - **Instant QR Code Joining**: The host automatically displays a local QR code and LAN IP URL so teams can join with a single scan.
 - **Stage Projector / Auditorium View**: Includes a dedicated big-screen mode (`/projector`) with giant synchronized timers, response distribution bars, and an animated 3D podium.
 - **Synthesized Offline Audio FX**: Built-in Web Audio sound engine provides real-time sound effects (ticks, urgent countdown, lock buzzers, correct/wrong chimes, and victory fanfares) without needing external audio files.
-- **CSV Results Export**: Download complete score reports and team performance summaries with one click.
+- **PDF Results Export**: Download print-friendly reports with final scores and each team's selected option by round and question.
 
 ---
 
@@ -148,7 +148,7 @@ http://localhost:3000/host
 4. **Lock & Evaluation**: When the timer reaches zero, answers lock immediately. The server evaluates all responses against the answer key and calculates scores.
 5. **Answer Reveal**: Displays the correct answer, explanation, response distribution, and points awarded.
 6. **Progression**: Click `Next Question` (or enable `Auto-Advance` in Settings).
-7. **Final Podium**: When the final question ends, the 3D champions podium is displayed, and scores can be exported to CSV.
+7. **Final Podium**: When the final question ends, the 3D champions podium is displayed, and results can be exported to a multi-page PDF.
 
 ---
 

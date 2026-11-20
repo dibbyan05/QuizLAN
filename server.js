@@ -6,10 +6,12 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
+import PDFDocument from 'pdfkit';
 
 import TeamManager from './server/teamManager.js';
 import QuizEngine from './server/quizEngine.js';
 import { setupSocketIO } from './server/socket.js';
+import { validateQuizData } from './server/quizValidator.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -160,9 +162,12 @@ app.delete('/api/quizzes/uploads', (req, res) => {
 // API: Load Specific Quiz by Filename
 app.post('/api/quizzes/load', (req, res) => {
   try {
-    const { filename } = req.body;
-    if (!filename) {
+    const filename = req.body?.filename;
+    if (typeof filename !== 'string' || !filename.trim()) {
       return res.status(400).json({ error: 'Filename is required' });
+    }
+    if (path.extname(filename).toLowerCase() !== '.json') {
+      return res.status(400).json({ error: 'Quiz filename must end in .json' });
     }
 
     const safeFilename = path.basename(filename);
@@ -190,25 +195,33 @@ app.post('/api/quizzes/load', (req, res) => {
 app.post('/api/quizzes/upload', (req, res) => {
   try {
     const quizData = req.body;
-    if (!quizData || !quizData.title || !Array.isArray(quizData.questions) || quizData.questions.length === 0) {
-      return res.status(400).json({ error: 'Invalid quiz format. Must contain a title and questions array.' });
+    const validationError = validateQuizData(quizData, { requireTitle: true });
+    if (validationError) return res.status(400).json({ error: `Invalid quiz format: ${validationError}` });
+
+    const shouldLoad = quizData.load !== false;
+    if (shouldLoad && quizEngine.status !== 'LOBBY') {
+      return res.status(409).json({ error: 'Finish or reset the competition before loading a new quiz.' });
     }
 
-    const safeTitle = quizData.title.toLowerCase().replace(/[^a-z0-9]/g, '_').substring(0, 30);
+    const safeTitle = quizData.title.trim().toLowerCase().replace(/[^a-z0-9]/g, '_').substring(0, 30);
     const filename = `${safeTitle || 'custom_quiz'}_${Date.now()}.json`;
     const targetPath = path.join(quizzesDir, filename);
 
-    const shouldLoad = req.body.load !== false;
     const { load: _load, ...storedQuizData } = quizData;
+    fs.mkdirSync(quizzesDir, { recursive: true });
     fs.writeFileSync(targetPath, JSON.stringify(storedQuizData, null, 2), 'utf8');
 
     const result = shouldLoad ? quizEngine.loadQuiz(storedQuizData) : { success: true };
+    if (!result.success) {
+      fs.unlinkSync(targetPath);
+      return res.status(400).json({ error: result.error || 'Quiz could not be loaded.' });
+    }
     if (shouldLoad) io.to('host_room').emit('host_state_update', quizEngine.getHostState());
 
     res.json({
       success: true,
       filename,
-      message: 'Quiz uploaded and loaded successfully',
+      message: shouldLoad ? 'Quiz uploaded and loaded successfully' : 'Quiz uploaded successfully',
       quiz: quizData
     });
   } catch (err) {
@@ -216,27 +229,172 @@ app.post('/api/quizzes/upload', (req, res) => {
   }
 });
 
-// API: Export Results as CSV
-app.get('/api/export-results', (req, res) => {
+// API: Export complete team results as a print-friendly PDF
+app.get('/api/export-results.pdf', async (req, res) => {
   try {
-    const teams = teamManager.getAllTeamsSummary();
-    const headers = ['Rank', 'Team ID', 'Team Name', 'Final Score', 'Total Correct', 'Total Wrong', 'Connected'];
-    const rows = teams.map((t) => [
-      t.rank,
-      t.id,
-      `"${(t.name || '').replace(/"/g, '""')}"`,
-      t.score,
-      t.totalCorrect,
-      t.totalWrong,
-      t.connected ? 'Yes' : 'No'
-    ]);
+    const optionLetter = (index) => {
+      if (index === null || index === undefined || !Number.isInteger(Number(index)) || Number(index) < 0) return '';
+      let number = Number(index) + 1;
+      let label = '';
+      while (number > 0) {
+        number -= 1;
+        label = String.fromCharCode(65 + (number % 26)) + label;
+        number = Math.floor(number / 26);
+      }
+      return label;
+    };
+    const teams = [
+      ...teamManager.getAllTeamsSummary(),
+      ...teamManager.getRemovedTeamsSummary()
+    ].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+    let rank = 1;
+    for (let index = 0; index < teams.length; index += 1) {
+      if (index > 0 && teams[index].score < teams[index - 1].score) rank = index + 1;
+      teams[index].rank = rank;
+    }
 
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const filename = `QuizLAN_Results_${Date.now()}.csv`;
+    const history = [...quizEngine.answerHistory].sort((a, b) =>
+      a.roundNumber - b.roundNumber ||
+      a.questionNumber - b.questionNumber ||
+      a.teamName.localeCompare(b.teamName)
+    );
+    const recordsByTeam = new Map();
+    for (const record of history) {
+      if (!recordsByTeam.has(record.teamId)) recordsByTeam.set(record.teamId, []);
+      recordsByTeam.get(record.teamId).push(record);
+    }
 
-    res.setHeader('Content-Type', 'text/csv');
+    const pdfBuffer = await new Promise((resolve, reject) => {
+      const doc = new PDFDocument({
+        size: 'A4',
+        margins: { top: 58, bottom: 52, left: 42, right: 42 },
+        bufferPages: true,
+        info: { Title: 'QuizLAN Competition Results', Author: 'QuizLAN' }
+      });
+      const chunks = [];
+      doc.on('data', (chunk) => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+
+      const pageWidth = doc.page.width;
+      const pageHeight = doc.page.height;
+      const left = doc.page.margins.left;
+      const right = pageWidth - doc.page.margins.right;
+      const contentWidth = right - left;
+      const bottomLimit = pageHeight - doc.page.margins.bottom;
+      const topMargin = doc.page.margins.top;
+      const regularFontPath = 'C:/Windows/Fonts/arial.ttf';
+      const boldFontPath = 'C:/Windows/Fonts/arialbd.ttf';
+      const regularFont = process.platform === 'win32' && fs.existsSync(regularFontPath) ? regularFontPath : 'Helvetica';
+      const boldFont = process.platform === 'win32' && fs.existsSync(boldFontPath) ? boldFontPath : 'Helvetica-Bold';
+      const ink = '#111111';
+      const muted = '#444444';
+      let activeTeamContext = null;
+      let activeRoundContext = null;
+
+      const drawContinuation = () => {
+        if (!activeTeamContext) return;
+        let y = topMargin;
+        doc.font(boldFont).fontSize(9).fillColor(ink)
+          .text(`Team ${activeTeamContext.rank}: ${activeTeamContext.name} (${activeTeamContext.id}) - continued`, left, y, { width: contentWidth, lineBreak: false, ellipsis: true });
+        y += 13;
+        if (activeRoundContext) {
+          doc.font(regularFont).fontSize(8).fillColor(muted)
+            .text(`${activeRoundContext} - continued`, left, y, { width: contentWidth, lineBreak: false, ellipsis: true });
+          y += 12;
+        }
+        doc.y = y;
+      };
+
+      const ensureSpace = (height) => {
+        if (doc.y + height <= bottomLimit) return;
+        doc.addPage();
+        doc.y = topMargin;
+        drawContinuation();
+      };
+
+      doc.y = topMargin;
+      doc.font(boldFont).fontSize(15).fillColor(ink).text('QuizLAN Results', left, doc.y, { width: contentWidth });
+      const generatedAt = new Intl.DateTimeFormat('en-IN', {
+        dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata'
+      }).format(new Date());
+      doc.font(regularFont).fontSize(8).fillColor(muted)
+        .text(`Final results | ${teams.length} teams | Generated ${generatedAt}`, left, doc.y + 19, { width: contentWidth });
+      doc.y += 34;
+
+      if (!teams.length) {
+        doc.font(regularFont).fontSize(9).fillColor(muted).text('No teams were registered for this competition.', left, doc.y, { width: contentWidth });
+      }
+
+      for (const team of teams) {
+        activeTeamContext = null;
+        activeRoundContext = null;
+        ensureSpace(34);
+        activeTeamContext = { rank: team.rank, id: team.id, name: team.name || team.id };
+        doc.font(boldFont).fontSize(10).fillColor(ink)
+          .text(`Rank ${team.rank} | ${team.name || team.id} (${team.id})`, left, doc.y, { width: contentWidth, lineBreak: false, ellipsis: true });
+        doc.y += 13;
+        const statusText = team.removed ? 'Removed' : (team.connected ? 'Connected' : 'Disconnected');
+        doc.font(regularFont).fontSize(8).fillColor(ink)
+          .text(`Final score (all rounds): ${team.score} | Correct: ${team.totalCorrect} | Wrong: ${team.totalWrong} | Status: ${statusText}`, left, doc.y, { width: contentWidth, lineBreak: false, ellipsis: true });
+        doc.y += 15;
+
+        const teamRecords = recordsByTeam.get(team.id) || [];
+        if (!teamRecords.length) {
+          ensureSpace(13);
+          doc.font(regularFont).fontSize(8).fillColor(muted).text('No question answers recorded.', left, doc.y, { width: contentWidth });
+          doc.y += 12;
+        }
+
+        let previousRound = null;
+        for (const record of teamRecords) {
+          const roundLabel = `Round ${record.roundNumber} - ${record.quizTitle || `Round ${record.roundNumber}`}`;
+          if (record.roundNumber !== previousRound) {
+            doc.font(boldFont).fontSize(8.5).fillColor(ink);
+            const roundHeight = doc.heightOfString(roundLabel, { width: contentWidth }) + 2;
+            ensureSpace(roundHeight);
+            activeRoundContext = roundLabel;
+            doc.text(roundLabel, left, doc.y, { width: contentWidth });
+            doc.y += 2;
+            previousRound = record.roundNumber;
+          }
+          const questionLabel = `Question ${record.questionNumber}${record.questionId ? ` (${record.questionId})` : ''}`;
+          const tappedOptions = (record.submissionHistory || [])
+            .map((submission) => optionLetter(submission.optionIndex))
+            .filter(Boolean);
+          const selected = tappedOptions.length
+            ? tappedOptions.join(' > ')
+            : (record.selectedOptionIndex === null ? 'No option selected' : optionLetter(record.selectedOptionIndex));
+          const rowText = `${questionLabel}: ${selected}`;
+          doc.font(regularFont).fontSize(8).fillColor(ink);
+          const rowHeight = doc.heightOfString(rowText, { width: contentWidth - 8 }) + 2;
+          ensureSpace(rowHeight);
+          doc.text(rowText, left + 8, doc.y, { width: contentWidth - 8 });
+          doc.y += 2;
+        }
+        doc.y += 5;
+      }
+
+      const pageRange = doc.bufferedPageRange();
+      const pageCount = pageRange.count;
+      for (let pageIndex = pageRange.start; pageIndex < pageRange.start + pageCount; pageIndex += 1) {
+        doc.switchToPage(pageIndex);
+        const savedY = doc.y;
+        doc.font(boldFont).fontSize(7.5).fillColor(ink)
+          .text('QUIZLAN RESULTS', left, 24, { width: contentWidth, lineBreak: false });
+        doc.moveTo(left, pageHeight - 76).lineTo(right, pageHeight - 76).lineWidth(0.4).stroke('#999999');
+        doc.font(regularFont).fontSize(7).fillColor(muted)
+          .text(`Page ${pageIndex + 1} of ${pageCount}`, right - 70, pageHeight - 64, { width: 70, align: 'right', lineBreak: false });
+        doc.y = savedY;
+      }
+      doc.end();
+    });
+
+    const filename = `QuizLAN_Results_${Date.now()}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.send(csvContent);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    res.send(pdfBuffer);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
