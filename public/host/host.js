@@ -136,6 +136,54 @@ socket.on('team_list_update', (data) => {
   }
 });
 
+socket.on('participant_tab_warning', (warning) => {
+  showParticipantTabWarning(warning);
+});
+
+function showParticipantTabWarning(warning) {
+  if (!warning) return;
+
+  let region = document.getElementById('participantTabWarningRegion');
+  if (!region) {
+    region = document.createElement('div');
+    region.id = 'participantTabWarningRegion';
+    region.className = 'participant-tab-warning-region';
+    region.setAttribute('aria-live', 'assertive');
+    region.setAttribute('aria-label', 'Participant tab warnings');
+    document.body.appendChild(region);
+  }
+
+  const card = document.createElement('section');
+  card.className = 'participant-tab-warning';
+  card.setAttribute('role', 'alert');
+
+  const message = document.createElement('div');
+  message.className = 'participant-tab-warning-message';
+  const heading = document.createElement('strong');
+  heading.textContent = 'Team left the quiz tab';
+  const detail = document.createElement('span');
+  const teamLabel = warning.teamName ? `${warning.teamName} (${warning.teamId})` : warning.teamId || 'A team';
+  const questionLabel = warning.questionNumber ? ` · Question ${warning.questionNumber}` : '';
+  const timeLabel = warning.occurredAt
+    ? ` · ${new Date(warning.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+    : '';
+  detail.textContent = `${teamLabel}${questionLabel}${timeLabel}`;
+  message.append(heading, detail);
+
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.className = 'participant-tab-warning-dismiss';
+  dismiss.textContent = 'Dismiss';
+  dismiss.setAttribute('aria-label', 'Dismiss participant tab warning');
+  dismiss.addEventListener('click', () => card.remove());
+
+  card.append(message, dismiss);
+  region.prepend(card);
+  while (region.children.length > 4) region.lastElementChild.remove();
+
+  window.setTimeout(() => card.remove(), 10000);
+}
+
 socket.on('host_question_start', (data) => {
   if (hostState) {
     hostState.currentQuestion = data.question;

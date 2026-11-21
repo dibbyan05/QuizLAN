@@ -174,6 +174,23 @@ export function setupSocketIO(io, quizEngine, teamManager) {
       if (typeof callback === 'function') callback(result);
     });
 
+    // Participant: report when the active quiz tab is no longer visible.
+    socket.on('participant_tab_hidden', () => {
+      const team = teamManager.getTeamBySocketId(socket.id);
+      if (!team || quizEngine.status !== QuizStatus.QUESTION_ACTIVE) return;
+
+      const now = Date.now();
+      if (now - (socket.data.lastTabWarningAt || 0) < 3000) return;
+      socket.data.lastTabWarningAt = now;
+
+      io.to('host_room').emit('participant_tab_warning', {
+        teamId: team.id,
+        teamName: team.name,
+        questionNumber: quizEngine.currentQuestionIndex + 1,
+        occurredAt: now
+      });
+    });
+
     // Host: Join Host Room & Request State
     socket.on('host_join', (data, callback) => {
       socket.join('host_room');

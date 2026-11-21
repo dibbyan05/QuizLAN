@@ -51,6 +51,27 @@ const finalRankDisplay = document.getElementById('finalRankDisplay');
 const finalScoreDisplay = document.getElementById('finalScoreDisplay');
 const finalLeaderboardList = document.getElementById('finalLeaderboardList');
 
+// Notify the host if this team's quiz page is hidden during an active question.
+let tabHiddenWarningSent = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    tabHiddenWarningSent = false;
+    return;
+  }
+
+  if (
+    document.visibilityState === 'hidden' &&
+    currentTeam &&
+    activeQuestion &&
+    !isQuestionLocked &&
+    questionSection.style.display !== 'none' &&
+    !tabHiddenWarningSent
+  ) {
+    tabHiddenWarningSent = true;
+    socket.emit('participant_tab_hidden');
+  }
+});
+
 // Sound Toggle
 function updateSoundButton() {
   const isMuted = window.quizAudio.isMuted();
