@@ -439,8 +439,10 @@
 @media (max-width: 360px) {
   .participant-app { width: calc(100% - 18px); }
   .participant-header { padding: 9px; }
+  .participant-header > div:last-child { gap: 5px !important; }
   .team-name-text { max-width: 28vw; font-size: .82rem; }
   .team-score-badge { padding: 5px 7px; font-size: .72rem; }
+  .participant-quit-btn { min-height: 32px; padding: 0 7px; font-size: .72rem; }
   .question-meta > div { width: 100%; margin-left: 0; justify-content: flex-start; }
   .option-btn { padding-right: 38px; }
   .option-btn.correct::after, .option-btn.wrong::after { max-width: 60px; font-size: .62rem; }

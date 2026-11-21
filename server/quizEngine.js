@@ -494,6 +494,10 @@ class QuizEngine {
       return { success: false, error: 'Team is not connected.' };
     }
 
+    if (team.eligible === false) {
+      return { success: false, error: 'This team is ineligible for the current competition. Contact the host.' };
+    }
+
     // Check duplicate submission
     if (team.currentAnswer !== null && !this.settings.allowChangeAnswer) {
       return { success: false, error: 'Answer already submitted for this question.' };
@@ -605,6 +609,7 @@ class QuizEngine {
         id: team.id,
         name: team.name,
         score: team.score,
+        eligible: team.eligible !== false,
         currentAnswer: team.currentAnswer ? team.currentAnswer.optionIndex : null
       };
     }

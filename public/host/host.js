@@ -160,14 +160,22 @@ function showParticipantTabWarning(warning) {
   const message = document.createElement('div');
   message.className = 'participant-tab-warning-message';
   const heading = document.createElement('strong');
-  heading.textContent = 'Team left the quiz tab';
+  heading.textContent = 'Team marked ineligible';
   const detail = document.createElement('span');
   const teamLabel = warning.teamName ? `${warning.teamName} (${warning.teamId})` : warning.teamId || 'A team';
+  const reasonLabels = {
+    tab_hidden: 'left the quiz page',
+    fullscreen_exit: 'exited fullscreen',
+    quit_button: 'pressed Quit',
+    back_navigation: 'used browser navigation',
+    connection_lost: 'disconnected from the quiz'
+  };
+  const reasonLabel = reasonLabels[warning.reason] || 'left the quiz page';
   const questionLabel = warning.questionNumber ? ` · Question ${warning.questionNumber}` : '';
   const timeLabel = warning.occurredAt
     ? ` · ${new Date(warning.occurredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
     : '';
-  detail.textContent = `${teamLabel}${questionLabel}${timeLabel}`;
+  detail.textContent = `${teamLabel} ${reasonLabel}${questionLabel}${timeLabel}`;
   message.append(heading, detail);
 
   const dismiss = document.createElement('button');
@@ -366,7 +374,8 @@ function updateHostTimer(remainingSec, totalSec) {
 
 function updateSubmissionProgress() {
   if (!hostState || !hostState.teams) return;
-  const total = hostState.teams.length;
+  const eligibleTeams = hostState.teams.filter((team) => team.eligible !== false);
+  const total = eligibleTeams.length;
   const answered = hostState.answeredCount || 0;
   const percent = total > 0 ? Math.round((answered / total) * 100) : 0;
 
@@ -374,7 +383,7 @@ function updateSubmissionProgress() {
   submissionBarFill.style.width = `${percent}%`;
 
   statTotalTeams.textContent = total;
-  statConnectedTeams.textContent = hostState.connectedTeams || 0;
+  statConnectedTeams.textContent = eligibleTeams.filter((team) => team.connected).length;
   statAnsweredTeams.textContent = answered;
 }
 
@@ -403,9 +412,11 @@ function renderTeamsRoster(teams) {
     const tr = document.createElement('tr');
 
     // Status column: ON = online, OFF = offline
-    const statusCell = t.connected
-      ? '<span class="badge badge-green" style="font-weight: 800; font-size: 0.75rem; letter-spacing: 0.05em; padding: 3px 8px;">ON</span>'
-      : '<span class="badge badge-red" style="font-weight: 800; font-size: 0.75rem; letter-spacing: 0.05em; padding: 3px 8px;">OFF</span>';
+    const statusCell = t.eligible === false
+      ? '<span class="badge badge-red" style="font-weight: 800; font-size: 0.7rem; letter-spacing: 0.03em; padding: 3px 8px;">INELIGIBLE</span>'
+      : t.connected
+        ? '<span class="badge badge-green" style="font-weight: 800; font-size: 0.75rem; letter-spacing: 0.05em; padding: 3px 8px;">ON</span>'
+        : '<span class="badge badge-red" style="font-weight: 800; font-size: 0.75rem; letter-spacing: 0.05em; padding: 3px 8px;">OFF</span>';
 
     // Team evaluation if available
     const teamEval = (hostState && hostState.evaluation && hostState.evaluation.results)

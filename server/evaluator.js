@@ -25,6 +25,23 @@ class AnswerEvaluator {
       let answered = false;
       let submittedOption = null;
 
+      if (team.eligible === false) {
+        results.push({
+          teamId: team.id,
+          teamName: team.name,
+          answered: false,
+          submittedOption: null,
+          isCorrect: false,
+          pointsEarned: 0,
+          prevScore,
+          newScore: team.score,
+          remainingSec: null,
+          eligible: false
+        });
+        unansweredCount++;
+        continue;
+      }
+
       if (team.currentAnswer !== null && team.currentAnswer.optionIndex !== undefined) {
         answered = true;
         submittedOption = team.currentAnswer.optionIndex;

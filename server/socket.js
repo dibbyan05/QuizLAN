@@ -99,6 +99,25 @@ export function setupSocketIO(io, quizEngine, teamManager) {
 
   // Client socket connection handler
   io.on('connection', (socket) => {
+    const competitionIsLive = () => ![QuizStatus.LOBBY, QuizStatus.QUIZ_ENDED].includes(quizEngine.status);
+    const flagTeamIneligible = (team, reason) => {
+      if (!team || !competitionIsLive()) return false;
+      const flaggedTeam = teamManager.markTeamIneligible(team.id, reason);
+      if (!flaggedTeam) return false;
+
+      const warning = {
+        teamId: flaggedTeam.id,
+        teamName: flaggedTeam.name,
+        reason,
+        questionNumber: quizEngine.currentQuestionIndex + 1,
+        occurredAt: Date.now()
+      };
+      io.to('host_room').emit('participant_tab_warning', warning);
+      io.to(`team_${flaggedTeam.id}`).emit('team_ineligible', warning);
+      quizEngine.events.onTeamListUpdate();
+      return true;
+    };
+
     // Participant: Team Registration
     socket.on('register_team', (data, callback) => {
       const { teamName } = data || {};
@@ -174,20 +193,15 @@ export function setupSocketIO(io, quizEngine, teamManager) {
       if (typeof callback === 'function') callback(result);
     });
 
-    // Participant: report when the active quiz tab is no longer visible.
-    socket.on('participant_tab_hidden', () => {
+    // Participant: report leaving the quiz experience during a competition.
+    socket.on('participant_integrity_violation', (data, callback) => {
       const team = teamManager.getTeamBySocketId(socket.id);
-      if (!team || quizEngine.status !== QuizStatus.QUESTION_ACTIVE) return;
-
-      const now = Date.now();
-      if (now - (socket.data.lastTabWarningAt || 0) < 3000) return;
-      socket.data.lastTabWarningAt = now;
-
-      io.to('host_room').emit('participant_tab_warning', {
-        teamId: team.id,
-        teamName: team.name,
-        questionNumber: quizEngine.currentQuestionIndex + 1,
-        occurredAt: now
+      const allowedReasons = new Set(['tab_hidden', 'fullscreen_exit', 'quit_button', 'back_navigation', 'connection_lost']);
+      const reason = allowedReasons.has(data?.reason) ? data.reason : 'tab_hidden';
+      const newlyFlagged = flagTeamIneligible(team, reason);
+      if (typeof callback === 'function') callback({
+        success: Boolean(team && (newlyFlagged || team.eligible === false)),
+        eligible: team ? team.eligible !== false : false
       });
     });
 
@@ -263,6 +277,11 @@ export function setupSocketIO(io, quizEngine, teamManager) {
 
     socket.on('host_reset_quiz', (data, callback) => {
       const result = quizEngine.resetQuiz();
+      if (result.success) {
+        for (const team of teamManager.teams.values()) {
+          io.to(`team_${team.id}`).emit('team_eligibility_restored');
+        }
+      }
       if (typeof callback === 'function') callback(result);
     });
 
@@ -361,6 +380,16 @@ export function setupSocketIO(io, quizEngine, teamManager) {
       const disconnectedTeam = teamManager.handleDisconnect(socket.id);
       if (disconnectedTeam) {
         quizEngine.events.onTeamListUpdate();
+        if (competitionIsLive()) {
+          const disconnectedTeamId = disconnectedTeam.id;
+          const disconnectTimer = setTimeout(() => {
+            const stillDisconnected = teamManager.getTeamById(disconnectedTeamId);
+            if (stillDisconnected && !stillDisconnected.connected) {
+              flagTeamIneligible(stillDisconnected, 'connection_lost');
+            }
+          }, 5000);
+          disconnectTimer.unref?.();
+        }
       }
     });
   });

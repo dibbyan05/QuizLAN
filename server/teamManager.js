@@ -54,6 +54,8 @@ class TeamManager {
       score: 0,
       totalCorrect: 0,
       totalWrong: 0,
+      eligible: true,
+      ineligibleReason: null,
       currentAnswer: null, // { optionIndex, timestamp, answeredAtRemainingSec }
       joinedAt: Date.now()
     };
@@ -67,7 +69,9 @@ class TeamManager {
       team: {
         id: team.id,
         name: team.name,
-        sessionToken: team.sessionToken
+        sessionToken: team.sessionToken,
+        eligible: team.eligible !== false,
+        ineligibleReason: team.ineligibleReason || null
       }
     };
   }
@@ -100,7 +104,9 @@ class TeamManager {
         name: team.name,
         score: team.score,
         sessionToken: team.sessionToken,
-        currentAnswer: team.currentAnswer
+        currentAnswer: team.currentAnswer,
+        eligible: team.eligible !== false,
+        ineligibleReason: team.ineligibleReason || null
       }
     };
   }
@@ -126,6 +132,15 @@ class TeamManager {
 
   getTeamById(teamId) {
     return this.teams.get(teamId) || null;
+  }
+
+  markTeamIneligible(teamId, reason) {
+    const team = this.teams.get(teamId);
+    if (!team || team.eligible === false) return null;
+    team.eligible = false;
+    team.ineligibleReason = reason || 'integrity_violation';
+    team.currentAnswer = null;
+    return team;
   }
 
   removeTeam(teamId) {
@@ -181,6 +196,8 @@ class TeamManager {
       team.score = 0;
       team.totalCorrect = 0;
       team.totalWrong = 0;
+      team.eligible = true;
+      team.ineligibleReason = null;
       team.currentAnswer = null;
     }
   }
@@ -204,6 +221,8 @@ class TeamManager {
         score: team.score,
         totalCorrect: team.totalCorrect,
         totalWrong: team.totalWrong,
+        eligible: team.eligible !== false,
+        ineligibleReason: team.ineligibleReason || null,
         hasAnswered: team.currentAnswer !== null,
         answeredOption: team.currentAnswer ? team.currentAnswer.optionIndex : null
       });

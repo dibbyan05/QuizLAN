@@ -3,6 +3,9 @@ const socket = io();
 
 let currentTeam = null;
 let activeQuestion = null;
+let competitionStarted = false;
+let integrityViolationReported = false;
+let teamIneligible = false;
 let selectedOption = null;
 let isQuestionLocked = false;
 let allowChangeAnswer = false;
@@ -51,26 +54,85 @@ const finalRankDisplay = document.getElementById('finalRankDisplay');
 const finalScoreDisplay = document.getElementById('finalScoreDisplay');
 const finalLeaderboardList = document.getElementById('finalLeaderboardList');
 
-// Notify the host if this team's quiz page is hidden during an active question.
-let tabHiddenWarningSent = false;
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') {
-    tabHiddenWarningSent = false;
+function reportIntegrityViolation(reason, afterAck) {
+  if (!currentTeam || !competitionStarted || integrityViolationReported) {
+    if (typeof afterAck === 'function') afterAck();
     return;
   }
 
-  if (
-    document.visibilityState === 'hidden' &&
-    currentTeam &&
-    activeQuestion &&
-    !isQuestionLocked &&
-    questionSection.style.display !== 'none' &&
-    !tabHiddenWarningSent
-  ) {
-    tabHiddenWarningSent = true;
-    socket.emit('participant_tab_hidden');
+  integrityViolationReported = true;
+  teamIneligible = true;
+  lockParticipantForIneligibility();
+  let ackHandled = false;
+  socket.emit('participant_integrity_violation', { reason }, () => {
+    if (typeof afterAck === 'function' && !ackHandled) {
+      ackHandled = true;
+      afterAck();
+    }
+  });
+  if (typeof afterAck === 'function') {
+    window.setTimeout(() => {
+      if (ackHandled) return;
+      ackHandled = true;
+      afterAck();
+    }, 1200);
+  }
+}
+
+function lockParticipantForIneligibility() {
+  optionsContainer.querySelectorAll('.option-btn').forEach((button) => { button.disabled = true; });
+  isQuestionLocked = true;
+  if (questionSection.style.display !== 'none') {
+    submissionStatus.textContent = 'This team is ineligible. Please contact the host.';
+    submissionStatus.className = 'submission-status locked';
+    submissionStatus.style.display = 'block';
+  } else if (waitingSection.style.display !== 'none') {
+    waitingTeamTitle.textContent = 'Team marked ineligible — please contact the host.';
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && competitionStarted) {
+    reportIntegrityViolation('tab_hidden');
   }
 });
+
+document.addEventListener('fullscreenchange', () => {
+  if (competitionStarted && !document.fullscreenElement) {
+    reportIntegrityViolation('fullscreen_exit');
+  }
+});
+
+window.addEventListener('popstate', () => {
+  if (competitionStarted) reportIntegrityViolation('back_navigation');
+});
+
+async function enterFullscreenForQuiz() {
+  if (document.fullscreenElement) return true;
+  if (!document.documentElement.requestFullscreen) return false;
+  try {
+    await document.documentElement.requestFullscreen();
+    return Boolean(document.fullscreenElement);
+  } catch (error) {
+    return false;
+  }
+}
+
+function quitParticipantQuiz() {
+  const leavePage = () => {
+    localStorage.removeItem('quizlan_token');
+    localStorage.removeItem('quizlan_team_id');
+    localStorage.removeItem('quizlan_team_name');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    window.location.replace('/');
+  };
+
+  if (competitionStarted) {
+    reportIntegrityViolation('quit_button', leavePage);
+    return;
+  }
+  leavePage();
+}
 
 // Sound Toggle
 function updateSoundButton() {
@@ -106,20 +168,32 @@ function showScreen(screen) {
 }
 
 // Join / Register Handler
-function handleTeamRegister(event) {
+async function handleTeamRegister(event) {
   event.preventDefault();
   const name = teamNameInput.value.trim();
   if (!name) return;
 
   joinBtn.disabled = true;
-  joinBtn.textContent = 'Joining...';
+  joinBtn.textContent = 'Opening fullscreen...';
   joinErrorMsg.style.display = 'none';
+
+  const fullscreenReady = await enterFullscreenForQuiz();
+  if (!fullscreenReady) {
+    joinBtn.disabled = false;
+    joinBtn.textContent = 'Join Competition â†’';
+    joinErrorMsg.textContent = 'Fullscreen is required to join. Try a browser that supports fullscreen and tap Join again.';
+    joinErrorMsg.style.display = 'block';
+    return;
+  }
+
+  joinBtn.textContent = 'Joining...';
 
   socket.emit('register_team', { teamName: name }, (response) => {
     joinBtn.disabled = false;
     joinBtn.textContent = 'Join Competition →';
 
     if (!response || !response.success) {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       joinErrorMsg.textContent = response?.error || 'Registration failed. Try again.';
       joinErrorMsg.style.display = 'block';
       return;
@@ -129,7 +203,8 @@ function handleTeamRegister(event) {
       id: response.team.id,
       name: response.team.name,
       score: 0,
-      sessionToken: response.team.sessionToken
+      sessionToken: response.team.sessionToken,
+      eligible: response.team.eligible !== false
     };
 
     localStorage.setItem('quizlan_token', currentTeam.sessionToken);
@@ -143,6 +218,10 @@ function handleTeamRegister(event) {
       applyParticipantState(response.state);
     } else {
       showScreen('waiting');
+    }
+    if (!currentTeam.eligible) {
+      teamIneligible = true;
+      lockParticipantForIneligibility();
     }
   });
 }
@@ -161,7 +240,8 @@ function checkStoredSession() {
         id: response.team.id,
         name: response.team.name,
         score: response.team.score || 0,
-        sessionToken: response.team.sessionToken
+        sessionToken: response.team.sessionToken,
+        eligible: response.team.eligible !== false
       };
       applyParticipantState(response.state);
     } else {
@@ -178,6 +258,8 @@ function applyParticipantState(state) {
   if (!state) return;
   if (state.team) {
     currentTeam.score = state.team.score || 0;
+    currentTeam.eligible = state.team.eligible !== false;
+    teamIneligible = !currentTeam.eligible;
     headerTeamScore.textContent = `${currentTeam.score} PTS`;
   }
   if (state.settings) {
@@ -224,11 +306,17 @@ function applyParticipantState(state) {
     default:
       showScreen('waiting');
   }
+
+  if (teamIneligible) lockParticipantForIneligibility();
 }
 
 // Render Question & Options
 function renderQuestion(q, timerState) {
   activeQuestion = q;
+  competitionStarted = true;
+  if (!document.fullscreenElement && currentTeam?.eligible !== false) {
+    reportIntegrityViolation('fullscreen_exit');
+  }
   if (typeof q.allowChangeAnswer === 'boolean') {
     allowChangeAnswer = q.allowChangeAnswer;
   }
@@ -265,6 +353,7 @@ function renderQuestion(q, timerState) {
 
   submissionStatus.style.display = 'none';
   showScreen('question');
+  if (teamIneligible || currentTeam?.eligible === false) lockParticipantForIneligibility();
 }
 
 // Handle Option Click
@@ -491,7 +580,25 @@ socket.on('team_question_result', (data) => {
 });
 
 socket.on('quiz_end', (data) => {
+  competitionStarted = false;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   renderEnded(data.leaderboard, data);
+});
+
+socket.on('team_ineligible', () => {
+  teamIneligible = true;
+  if (currentTeam) currentTeam.eligible = false;
+  lockParticipantForIneligibility();
+});
+
+socket.on('team_eligibility_restored', () => {
+  competitionStarted = false;
+  integrityViolationReported = false;
+  teamIneligible = false;
+  isQuestionLocked = false;
+  activeQuestion = null;
+  if (currentTeam) currentTeam.eligible = true;
+  showScreen('waiting');
 });
 
 socket.on('score_adjusted', (data) => {
