@@ -371,3 +371,77 @@
   .question-card { padding: 22px 18px; }
   .option-btn { padding: 14px; }
 }
+
+/* Phone layouts: keep labels readable and every answer easy to tap. */
+@media (max-width: 600px) {
+  .participant-app {
+    width: calc(100% - 24px);
+    min-height: 100svh;
+    padding: 12px 0 24px;
+  }
+
+  .participant-header {
+    gap: 8px;
+    padding: 10px 12px;
+    margin-bottom: 14px;
+  }
+
+  .team-badge-group { min-width: 0; gap: 7px; }
+  .team-id-pill { flex: 0 0 auto; padding: 4px 7px; font-size: .72rem; }
+  .team-name-text { min-width: 0; max-width: 34vw; font-size: .9rem; }
+  .team-score-badge { padding: 5px 9px; font-size: .78rem; white-space: nowrap; }
+
+  #joinSection { padding: 26px 18px !important; margin-top: 8px !important; }
+  .participant-join-logo { width: 72px; height: 72px; border-radius: 18px; }
+  .participant-app h1 { font-size: 1.55rem !important; }
+  .input-field { min-height: 50px; font-size: 16px; }
+
+  .timer-container { justify-content: flex-end; margin: 0 2px 8px; }
+  .timer-circle { width: 48px; height: 48px; }
+  .timer-circle circle { stroke-width: 8; }
+  .timer-number { font-size: 1rem; }
+
+  .question-card { padding: 18px 16px; margin-bottom: 16px; }
+  .question-meta { align-items: flex-start; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .question-meta > div { margin-left: auto; gap: 5px !important; flex-wrap: wrap; justify-content: flex-end; }
+  .badge { padding: 4px 8px; font-size: .67rem; }
+  .question-text { margin-top: 10px; font-size: clamp(1.12rem, 5vw, 1.4rem); line-height: 1.4; overflow-wrap: anywhere; }
+
+  .options-grid { gap: 9px; margin-bottom: 16px; }
+  .option-btn {
+    min-height: 58px;
+    padding: 12px;
+    padding-right: 42px;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .option-letter { width: 30px; height: 30px; flex: 0 0 30px; }
+  .option-label { min-width: 0; font-size: .95rem; line-height: 1.4; overflow-wrap: anywhere; }
+  .option-btn.selected::after { right: 12px; top: 50%; transform: translateY(-50%); }
+  .option-btn.correct::after, .option-btn.wrong::after {
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    max-width: 74px;
+    text-align: right;
+    font-size: .68rem;
+  }
+
+  .submission-status { padding: 11px; font-size: .85rem; }
+  .waiting-screen { padding: 38px 18px; }
+  #revealSection { padding: 18px !important; }
+  #endedSection { padding: 24px 16px !important; }
+  #endedSection > div[style*="padding: 22px"] { padding: 16px !important; }
+  .podium-box { gap: 8px; margin: 26px 0 18px; }
+  .podium-place { width: min(29vw, 96px); }
+}
+
+@media (max-width: 360px) {
+  .participant-app { width: calc(100% - 18px); }
+  .participant-header { padding: 9px; }
+  .team-name-text { max-width: 28vw; font-size: .82rem; }
+  .team-score-badge { padding: 5px 7px; font-size: .72rem; }
+  .question-meta > div { width: 100%; margin-left: 0; justify-content: flex-start; }
+  .option-btn { padding-right: 38px; }
+  .option-btn.correct::after, .option-btn.wrong::after { max-width: 60px; font-size: .62rem; }
+}
