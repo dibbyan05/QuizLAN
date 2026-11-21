@@ -51,6 +51,7 @@
         <button id="soundToggleBtn" class="button button-quiet" style="min-height: 38px; padding: 0 12px; font-size: 0.85rem;" title="Toggle Sound">
           <span id="hostSoundIcon"></span>
         </button>
+        <button id="hostLogoutBtn" class="button button-quiet" type="button" onclick="logoutHost()" style="min-height: 38px; padding: 0 12px; font-size: 0.82rem;">Log out</button>
       </div>
     </header>
 
@@ -317,6 +318,24 @@
         Save Rules
       </button>
     </div>
+  </div>
+
+  <div class="host-auth-overlay" id="hostAuthOverlay" hidden>
+    <form class="host-auth-card" id="hostLoginForm">
+      <span class="eyebrow">QuizLAN host access</span>
+      <h1 id="hostAuthTitle">Host Login</h1>
+      <p id="hostAuthDescription">Enter the password for this QuizLAN server session.</p>
+      <div id="hostAuthControls">
+        <label for="hostPasswordInput" id="hostPasswordLabel">Host password</label>
+        <input id="hostPasswordInput" name="password" type="password" autocomplete="current-password" required maxlength="72">
+        <div id="hostPasswordConfirmGroup" hidden>
+          <label for="hostPasswordConfirmInput">Confirm password</label>
+          <input id="hostPasswordConfirmInput" name="confirmation" type="password" autocomplete="new-password" maxlength="72">
+        </div>
+        <button class="button button-primary" id="hostLoginBtn" type="submit">Login</button>
+      </div>
+      <p class="host-auth-message" id="hostAuthMessage" role="alert" aria-live="polite"></p>
+    </form>
   </div>
 
   <footer class="footer">

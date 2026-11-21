@@ -1,6 +1,6 @@
 import { QuizStatus } from './quizEngine.js';
 
-export function setupSocketIO(io, quizEngine, teamManager) {
+export function setupSocketIO(io, quizEngine, teamManager, hostSecurity, auditHostAction = () => {}) {
   // Wire up QuizEngine event handlers to broadcast via Socket.IO
   quizEngine.setEventHandler('onTimerTick', (tickData) => {
     io.emit('timer_tick', tickData);
@@ -99,6 +99,25 @@ export function setupSocketIO(io, quizEngine, teamManager) {
 
   // Client socket connection handler
   io.on('connection', (socket) => {
+    const requireHostControl = (eventName, callback) => {
+      const session = hostSecurity?.getSessionByKey(socket.data.hostSessionKey, { touch: true });
+      if (socket.data.role === 'host' && session?.role === 'host') {
+        auditHostAction(eventName);
+        socket.data.hostSessionKey = session.key;
+        return true;
+      }
+
+      if (typeof callback === 'function') callback({ success: false, statusCode: 401, error: 'Host authentication required.' });
+      if (socket.data.role === 'host') {
+        socket.emit('host_session_revoked');
+        socket.disconnect(true);
+      } else {
+        socket.data.hostAuthorizationFailures = (socket.data.hostAuthorizationFailures || 0) + 1;
+        if (socket.data.hostAuthorizationFailures >= 3) socket.disconnect(true);
+      }
+      return false;
+    };
+
     const competitionIsLive = () => ![QuizStatus.LOBBY, QuizStatus.QUIZ_ENDED].includes(quizEngine.status);
     const flagTeamIneligible = (team, reason) => {
       if (!team || !competitionIsLive()) return false;
@@ -140,7 +159,9 @@ export function setupSocketIO(io, quizEngine, teamManager) {
         team: {
           id: team.id,
           name: team.name,
-          sessionToken: team.sessionToken
+          sessionToken: team.sessionToken,
+          eligible: team.eligible !== false,
+          ineligibleReason: team.ineligibleReason || null
         },
         state: quizEngine.getParticipantState(team.id)
       };
@@ -170,7 +191,9 @@ export function setupSocketIO(io, quizEngine, teamManager) {
           id: team.id,
           name: team.name,
           score: team.score,
-          sessionToken: team.sessionToken
+          sessionToken: team.sessionToken,
+          eligible: team.eligible !== false,
+          ineligibleReason: team.ineligibleReason || null
         },
         state: quizEngine.getParticipantState(team.id)
       };
@@ -207,75 +230,94 @@ export function setupSocketIO(io, quizEngine, teamManager) {
 
     // Host: Join Host Room & Request State
     socket.on('host_join', (data, callback) => {
+      if (!requireHostControl('host_join', callback)) return;
       socket.join('host_room');
       const hostState = quizEngine.getHostState();
       if (typeof callback === 'function') callback({ success: true, state: hostState });
       socket.emit('host_state_update', hostState);
     });
 
+    socket.on('host_session_ping', (_data, callback) => {
+      if (!requireHostControl('host_session_ping', callback)) return;
+      if (typeof callback === 'function') callback({ success: true });
+    });
+
     // Host Controls
     socket.on('host_start_quiz', (data, callback) => {
+      if (!requireHostControl('host_start_quiz', callback)) return;
       const result = quizEngine.startQuiz();
       if (typeof callback === 'function') callback(result);
     });
 
     socket.on('host_configure_rounds', (data, callback) => {
+      if (!requireHostControl('host_configure_rounds', callback)) return;
       const result = quizEngine.configureRounds(data && data.quizzes);
       if (typeof callback === 'function') callback(result);
     });
 
     socket.on('host_start_question', (data, callback) => {
+      if (!requireHostControl('host_start_question', callback)) return;
       const index = data && data.index !== undefined ? data.index : quizEngine.currentQuestionIndex;
       const result = quizEngine.startQuestion(index);
       if (typeof callback === 'function') callback(result);
     });
 
     socket.on('host_lock_question', (data, callback) => {
+      if (!requireHostControl('host_lock_question', callback)) return;
       const result = quizEngine.lockQuestion();
       if (typeof callback === 'function') callback(result);
     });
 
     socket.on('host_reveal_answer', (data, callback) => {
+      if (!requireHostControl('host_reveal_answer', callback)) return;
       const result = quizEngine.revealAnswer();
       if (typeof callback === 'function') callback(result);
     });
 
     socket.on('host_next_question', (data, callback) => {
+      if (!requireHostControl('host_next_question', callback)) return;
       const result = quizEngine.nextQuestion();
       if (typeof callback === 'function') callback(result);
     });
 
     socket.on('host_end_round', (data, callback) => {
+      if (!requireHostControl('host_end_round', callback)) return;
       const result = quizEngine.endRound();
       if (typeof callback === 'function') callback(result);
     });
 
     socket.on('host_prev_question', (data, callback) => {
+      if (!requireHostControl('host_prev_question', callback)) return;
       const result = quizEngine.prevQuestion();
       if (typeof callback === 'function') callback(result);
     });
 
     socket.on('host_skip_question', (data, callback) => {
+      if (!requireHostControl('host_skip_question', callback)) return;
       const result = quizEngine.skipQuestion();
       if (typeof callback === 'function') callback(result);
     });
 
     socket.on('host_pause_quiz', (data, callback) => {
+      if (!requireHostControl('host_pause_quiz', callback)) return;
       const result = quizEngine.pauseQuiz();
       if (typeof callback === 'function') callback(result);
     });
 
     socket.on('host_resume_quiz', (data, callback) => {
+      if (!requireHostControl('host_resume_quiz', callback)) return;
       const result = quizEngine.resumeQuiz();
       if (typeof callback === 'function') callback(result);
     });
 
     socket.on('host_end_quiz', (data, callback) => {
+      if (!requireHostControl('host_end_quiz', callback)) return;
       const result = quizEngine.endQuiz();
       if (typeof callback === 'function') callback(result);
     });
 
     socket.on('host_reset_quiz', (data, callback) => {
+      if (!requireHostControl('host_reset_quiz', callback)) return;
       const result = quizEngine.resetQuiz();
       if (result.success) {
         for (const team of teamManager.teams.values()) {
@@ -286,6 +328,7 @@ export function setupSocketIO(io, quizEngine, teamManager) {
     });
 
     socket.on('host_toggle_registration', (data, callback) => {
+      if (!requireHostControl('host_toggle_registration', callback)) return;
       const locked = Boolean(data && data.locked);
       if (quizEngine.status !== QuizStatus.LOBBY && !locked) {
         if (typeof callback === 'function') callback({ success: false, error: 'Registration must stay locked after the competition starts.' });
@@ -297,6 +340,7 @@ export function setupSocketIO(io, quizEngine, teamManager) {
     });
 
     socket.on('host_kick_team', (data, callback) => {
+      if (!requireHostControl('host_kick_team', callback)) return;
       const { teamId } = data || {};
       const team = teamManager.getTeamById(teamId);
       if (team && team.socketId) {
@@ -309,6 +353,7 @@ export function setupSocketIO(io, quizEngine, teamManager) {
     });
 
     socket.on('host_adjust_score', (data, callback) => {
+      if (!requireHostControl('host_adjust_score', callback)) return;
       const { teamId, delta } = data || {};
       const team = teamManager.getTeamById(teamId);
       const scoreDelta = Number(delta);
@@ -331,6 +376,7 @@ export function setupSocketIO(io, quizEngine, teamManager) {
     });
 
     socket.on('host_update_settings', (data, callback) => {
+      if (!requireHostControl('host_update_settings', callback)) return;
       const { settings } = data || {};
       try {
         const updated = quizEngine.updateSettings(settings || {});

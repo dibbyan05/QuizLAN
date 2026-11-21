@@ -388,6 +388,33 @@
 .participant-tab-warning-dismiss:hover { background: #f7edda; }
 @keyframes tab-warning-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
 
+.host-auth-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(23, 32, 35, .56);
+  backdrop-filter: blur(5px);
+}
+.host-auth-overlay[hidden] { display: none; }
+.host-auth-card {
+  width: min(420px, 100%);
+  padding: 30px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 24px 70px rgba(12, 24, 28, .22);
+}
+.host-auth-card h1 { margin: 6px 0 8px; color: var(--ink); font-size: 1.7rem; letter-spacing: -.04em; }
+.host-auth-card > p:not(.host-auth-message) { margin: 0 0 20px; color: var(--muted); }
+.host-auth-card label { display: block; margin-bottom: 7px; color: var(--ink); font-size: .86rem; font-weight: 750; }
+.host-auth-card input { width: 100%; min-height: 48px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--ink); font: inherit; }
+.host-auth-card input:focus { border-color: var(--primary); outline: 3px solid rgba(40, 116, 95, .16); }
+.host-auth-card button { width: 100%; margin-top: 14px; }
+.host-auth-message { min-height: 1.4em; margin: 12px 0 0; color: var(--danger); font-size: .85rem; }
+
 @media (max-width: 520px) {
   .participant-tab-warning-region { top: 10px; right: 10px; width: calc(100vw - 20px); }
 }

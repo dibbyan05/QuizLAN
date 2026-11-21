@@ -1,8 +1,10 @@
 // Quiz Master Host Dashboard Logic
-const socket = io();
+const socket = io({ autoConnect: false });
 
 let hostState = null;
 let currentTimerDuration = 15;
+let hostCsrfToken = null;
+let hostSessionPingTimer = null;
 
 // DOM Elements
 const hostStatusBadge = document.getElementById('hostStatusBadge');
@@ -50,6 +52,130 @@ const settingAllowChange = document.getElementById('settingAllowChange');
 const settingAutoAdvance = document.getElementById('settingAutoAdvance');
 const settingAutoReveal = document.getElementById('settingAutoReveal');
 const settingNegativeMarking = document.getElementById('settingNegativeMarking');
+const hostAuthOverlay = document.getElementById('hostAuthOverlay');
+const hostLoginForm = document.getElementById('hostLoginForm');
+const hostPasswordInput = document.getElementById('hostPasswordInput');
+const hostPasswordConfirmInput = document.getElementById('hostPasswordConfirmInput');
+const hostPasswordConfirmGroup = document.getElementById('hostPasswordConfirmGroup');
+const hostAuthControls = document.getElementById('hostAuthControls');
+const hostAuthTitle = document.getElementById('hostAuthTitle');
+const hostAuthDescription = document.getElementById('hostAuthDescription');
+const hostPasswordLabel = document.getElementById('hostPasswordLabel');
+const hostLoginBtn = document.getElementById('hostLoginBtn');
+const hostAuthMessage = document.getElementById('hostAuthMessage');
+let hostAuthMode = 'login';
+
+function showHostAuthentication(message = '', mode = 'login', disabled = false) {
+  hostCsrfToken = null;
+  if (hostSessionPingTimer) window.clearInterval(hostSessionPingTimer);
+  hostSessionPingTimer = null;
+  socket.disconnect();
+  hostAuthOverlay.hidden = false;
+  hostAuthMode = mode;
+  const creating = mode === 'create';
+  const unavailable = mode === 'unavailable';
+  hostAuthTitle.textContent = creating ? 'Create Host Password' : unavailable ? 'Host Setup Unavailable' : 'Host Login';
+  hostAuthDescription.textContent = creating
+    ? 'Create a password for this QuizLAN server session. It will be cleared when the server stops.'
+    : unavailable
+      ? 'First-time host setup is only available on the computer running QuizLAN.'
+      : 'Enter the password for this QuizLAN server session.';
+  hostPasswordLabel.textContent = mode === 'create' ? 'New password' : 'Host password';
+  hostPasswordInput.autocomplete = creating ? 'new-password' : 'current-password';
+  hostPasswordInput.minLength = creating ? 12 : 1;
+  hostPasswordConfirmGroup.hidden = !creating;
+  hostPasswordConfirmInput.required = creating;
+  hostAuthControls.hidden = unavailable;
+  hostPasswordInput.disabled = disabled;
+  hostPasswordConfirmInput.disabled = disabled;
+  hostLoginBtn.disabled = disabled;
+  hostLoginBtn.textContent = mode === 'create' ? 'Create Password' : 'Login';
+  hostAuthMessage.textContent = message;
+  hostPasswordInput.value = '';
+  hostPasswordConfirmInput.value = '';
+  hostPasswordInput.focus();
+}
+
+async function initializeHostAuthentication() {
+  try {
+    const response = await fetch('/api/host/session', { credentials: 'same-origin', cache: 'no-store' });
+    const session = await response.json();
+    if (session.authenticated) {
+      hostCsrfToken = session.csrfToken;
+      hostAuthOverlay.hidden = true;
+      socket.connect();
+      return;
+    }
+    if (session.configured) {
+      showHostAuthentication();
+    } else if (session.initializing) {
+      showHostAuthentication('Password setup is already in progress. Refresh this page in a moment.', 'create', true);
+    } else if (session.canInitialize) {
+      showHostAuthentication('', 'create');
+    } else {
+      showHostAuthentication('Open the Host Panel on the QuizLAN computer using localhost to set up host access.', 'unavailable', true);
+    }
+  } catch {
+    showHostAuthentication('Could not contact the QuizLAN server. Refresh when it is available.');
+  }
+}
+
+hostLoginForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  hostLoginBtn.disabled = true;
+  hostAuthMessage.textContent = '';
+  try {
+    if (hostAuthMode === 'create' && hostPasswordInput.value !== hostPasswordConfirmInput.value) {
+      hostAuthMessage.textContent = 'Password confirmation does not match.';
+      hostPasswordConfirmInput.focus();
+      return;
+    }
+    const response = await fetch(hostAuthMode === 'create' ? '/api/host/initialize' : '/api/host/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: hostPasswordInput.value, confirmation: hostPasswordConfirmInput.value })
+    });
+    const result = await response.json();
+    hostPasswordInput.value = '';
+    if (!response.ok || !result.authenticated) {
+      hostAuthMessage.textContent = result.error || (hostAuthMode === 'create' ? 'Password creation failed.' : 'Sign in failed.');
+      return;
+    }
+    hostCsrfToken = result.csrfToken;
+    hostAuthOverlay.hidden = true;
+    socket.connect();
+  } catch {
+    hostAuthMessage.textContent = 'Could not contact the QuizLAN server.';
+  } finally {
+    hostLoginBtn.disabled = false;
+  }
+});
+
+async function logoutHost() {
+  try {
+    const response = await hostRequest('/api/host/logout', { method: 'POST' });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      hostAuthMessage.textContent = result.error || 'Could not sign out.';
+      return;
+    }
+    showHostAuthentication('You have signed out.');
+  } catch {
+    hostAuthMessage.textContent = 'Could not contact the QuizLAN server.';
+  }
+}
+
+async function hostRequest(url, options = {}) {
+  const method = String(options.method || 'GET').toUpperCase();
+  const headers = new Headers(options.headers || {});
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && hostCsrfToken) {
+    headers.set('X-CSRF-Token', hostCsrfToken);
+  }
+  const response = await fetch(url, { ...options, headers, credentials: 'same-origin', cache: 'no-store' });
+  if (response.status === 401) showHostAuthentication('Your host session expired. Sign in again.');
+  return response;
+}
 
 // Icon initialization
 function initHostIcons() {
@@ -96,6 +222,7 @@ soundToggleBtn.addEventListener('click', () => {
 window.addEventListener('DOMContentLoaded', () => {
   initHostIcons();
   updateHostSoundIcon();
+  initializeHostAuthentication();
 });
 
 // Initialize on Connect
@@ -103,8 +230,20 @@ socket.on('connect', () => {
   socket.emit('host_join', {}, (res) => {
     if (res && res.success) {
       applyHostState(res.state);
+      if (hostSessionPingTimer) window.clearInterval(hostSessionPingTimer);
+      hostSessionPingTimer = window.setInterval(() => {
+        socket.emit('host_session_ping', {}, (ping) => {
+          if (!ping || !ping.success) showHostAuthentication('Your host session expired. Sign in again.');
+        });
+      }, 5 * 60 * 1000);
+    } else {
+      showHostAuthentication(res?.error || 'Host authentication required.');
     }
   });
+});
+
+socket.on('host_session_revoked', () => {
+  showHostAuthentication('Your host session ended. Sign in again to continue.');
 });
 
 socket.on('host_state_update', (state) => {
@@ -580,7 +719,7 @@ function copyModalUrl() {
 
 async function openQuizModal() {
   try {
-    const res = await fetch('/api/quizzes');
+    const res = await hostRequest('/api/quizzes');
     const data = await res.json();
     quizListContainer.innerHTML = '';
 
@@ -620,7 +759,7 @@ async function openQuizModal() {
 async function clearUploadedQuizzes() {
   if (!confirm('Delete uploaded quiz files from the quiz library? The built-in default quiz will be kept.')) return;
   try {
-    const response = await fetch('/api/quizzes/uploads', { method: 'DELETE' });
+    const response = await hostRequest('/api/quizzes/uploads', { method: 'DELETE' });
     const result = await response.json();
     if (!response.ok || !result.success) throw new Error(result.error || 'Could not clear uploaded quizzes.');
     await openQuizModal();
@@ -636,7 +775,7 @@ function closeQuizModal() {
 
 async function loadQuizFile(filename) {
   try {
-    const res = await fetch('/api/quizzes/load', {
+    const res = await hostRequest('/api/quizzes/load', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ filename })
@@ -685,7 +824,7 @@ async function uploadRoundQuizzes() {
       if (!quiz || !Array.isArray(quiz.questions) || !quiz.questions.length) {
         throw new Error(`Round ${input.dataset.round} must contain a non-empty questions array.`);
       }
-      const response = await fetch('/api/quizzes/upload', {
+      const response = await hostRequest('/api/quizzes/upload', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...quiz, load: false })
       });

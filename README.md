@@ -100,6 +100,16 @@ In the project directory, run:
 npm install
 ```
 
+### Host password
+Start QuizLAN with `npm start`, then open the Host Panel on the same computer at `http://localhost:3000/host`. On the first visit after each server start, create and confirm a host password. The server keeps only its bcrypt hash in memory. The password is cleared when the server stops, so create a new one after restarting QuizLAN. Later visits and temporary Wi-Fi interruptions use the same password; each authenticated login session still expires after inactivity or eight hours, and signing in again replaces the previous host session.
+
+For safety, first-time password creation is available only from the computer running QuizLAN over `localhost`. Other devices on the LAN can join the quiz and use the projector, but cannot initialize host access. After setup, the host can sign in from a trusted LAN address. The old `QUIZLAN_HOST_PASSWORD_HASH` environment setting is no longer read; remove it from any saved startup configuration.
+
+The server accepts browser origins for its local interface addresses and localhost. If the Host Panel is served through a custom hostname or HTTPS reverse proxy, set `QUIZLAN_TRUSTED_ORIGINS` to a comma-separated list of exact origins (scheme, host, and port), and set `QUIZLAN_TRUST_PROXY=1` only when the server is behind a trusted TLS-terminating proxy.
+
+### LAN firewall
+QuizLAN must listen on the LAN interface for participant and projector devices, so keep the server bound to the host computer and configure its firewall to allow inbound TCP port 3000 only on the Private profile and from the trusted quiz LAN subnet. Do not create a public port-forward for QuizLAN. CORS/origin checks do not replace firewall rules or host authentication.
+
 ### 2. Start the Server
 ```bash
 npm start
@@ -191,7 +201,7 @@ Quizzes are stored in JSON format inside `data/quizzes/`. You can edit `data/qui
 
 To verify that the state machine, timers, answer sanitization, and scoring engine work correctly:
 ```bash
-node test/quizEngine.test.js
+npm test
 ```
 
 ---

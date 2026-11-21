@@ -7,6 +7,13 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import PDFDocument from 'pdfkit';
+import {
+  clearHostSessionCookie,
+  HostSecurity,
+  requireHostCsrf,
+  requireHostRequest,
+  setHostSessionCookie
+} from './server/hostSecurity.js';
 
 import TeamManager from './server/teamManager.js';
 import QuizEngine from './server/quizEngine.js';
@@ -15,24 +22,96 @@ import { validateQuizData } from './server/quizValidator.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const PORT = process.env.PORT || 3000;
+
+function buildTrustedOrigins() {
+  const origins = new Set();
+  const hostnames = new Set(['localhost', '127.0.0.1', os.hostname().toLowerCase()]);
+  for (const interfaces of Object.values(os.networkInterfaces())) {
+    for (const iface of interfaces || []) {
+      if (iface.family === 'IPv4' && !iface.internal) hostnames.add(iface.address);
+    }
+  }
+  for (const hostname of hostnames) origins.add(`http://${hostname}:${PORT}`);
+  for (const configured of String(process.env.QUIZLAN_TRUSTED_ORIGINS || '').split(',')) {
+    const value = configured.trim();
+    if (!value) continue;
+    try {
+      const url = new URL(value);
+      if (['http:', 'https:'].includes(url.protocol) && url.origin === value.replace(/\/$/, '')) origins.add(url.origin);
+    } catch {
+      console.warn('[QuizLAN] Ignoring an invalid QUIZLAN_TRUSTED_ORIGINS entry.');
+    }
+  }
+  return origins;
+}
+
+const trustedOrigins = buildTrustedOrigins();
+const hostSecurity = new HostSecurity();
+const hostSessionMiddleware = hostSecurity.createExpressMiddleware();
+const isTrustedOrigin = (origin) => {
+  if (typeof origin !== 'string' || origin === 'null') return false;
+  try { return trustedOrigins.has(new URL(origin).origin); } catch { return false; }
+};
+const isTrustedRequestOrigin = (req) => {
+  const origin = req.get('origin');
+  const candidate = origin || req.get('referer');
+  if (!candidate) return false;
+  try {
+    const url = new URL(candidate);
+    if (trustedOrigins.has(url.origin)) return true;
+    const proxyHttps = process.env.QUIZLAN_TRUST_PROXY === '1' && req.get('x-forwarded-proto') === 'https';
+    const expectedProtocol = (req.socket.encrypted || proxyHttps) ? 'https:' : 'http:';
+    return url.host === req.get('host') && url.protocol === expectedProtocol;
+  } catch {
+    return false;
+  }
+};
+function isLoopbackAddress(address) {
+  const normalized = String(address || '').toLowerCase().replace(/^::ffff:/, '');
+  return normalized === '::1' || normalized.startsWith('127.');
+}
+
+function isLocalBootstrapRequest(req) {
+  if (!isLoopbackAddress(req.socket.remoteAddress)) return false;
+  const candidate = req.get('origin') || req.get('referer');
+  if (!candidate) return false;
+  try {
+    const url = new URL(candidate);
+    const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    const localHostname = hostname === 'localhost' || hostname === '::1' || hostname.startsWith('127.');
+    return localHostname && url.host === req.get('host');
+  } catch {
+    return false;
+  }
+}
+const auditHostAction = (action, details = {}) => {
+  console.info(`[QuizLAN audit] ${JSON.stringify({ at: new Date().toISOString(), action, ...details })}`);
+};
 
 const app = express();
+app.disable('x-powered-by');
+if (process.env.QUIZLAN_TRUST_PROXY === '1') app.set('trust proxy', 1);
 const server = http.createServer(app);
 const io = new SocketIOServer(server, {
   cors: {
-    origin: '*',
-    methods: ['GET', 'POST']
+    origin: [...trustedOrigins],
+    methods: ['GET', 'POST'],
+    credentials: true
+  },
+  allowRequest: (req, callback) => {
+    const origin = req.headers.origin;
+    callback(null, !origin || isTrustedOrigin(origin));
   }
 });
-
-const PORT = process.env.PORT || 3000;
 
 // Initialize Core Managers
 const teamManager = new TeamManager();
 const quizEngine = new QuizEngine(teamManager);
 
 // Load Default Quiz
-const quizzesDir = path.join(__dirname, 'data', 'quizzes');
+const dataDirectory = path.resolve(process.env.QUIZLAN_DATA_DIR || path.join(__dirname, 'data'));
+const quizzesDir = path.join(dataDirectory, 'quizzes');
 const defaultQuizPath = path.join(quizzesDir, 'quiz.json');
 
 try {
@@ -49,12 +128,134 @@ try {
 }
 
 // Setup Socket.IO Handlers
-setupSocketIO(io, quizEngine, teamManager);
+io.engine.use(hostSessionMiddleware);
+io.use((socket, next) => {
+  const session = socket.request.hostSession;
+  socket.data.hostSessionKey = session?.key || null;
+  socket.data.role = session?.role || 'public';
+  next();
+});
+
+function disconnectHostSessions(sessionKeys) {
+  const keys = new Set(sessionKeys);
+  if (!keys.size) return;
+  for (const socket of io.sockets.sockets.values()) {
+    if (socket.data.hostSessionKey && keys.has(socket.data.hostSessionKey)) {
+      socket.emit('host_session_revoked');
+      socket.disconnect(true);
+    }
+  }
+}
+
+setupSocketIO(io, quizEngine, teamManager, hostSecurity, auditHostAction);
+
+const sessionSweep = setInterval(() => {
+  for (const socket of io.sockets.sockets.values()) {
+    if (socket.data.hostSessionKey && !hostSecurity.getSessionByKey(socket.data.hostSessionKey)) {
+      socket.emit('host_session_revoked');
+      socket.disconnect(true);
+    }
+  }
+}, 60 * 1000);
+sessionSweep.unref?.();
+server.on('close', () => {
+  clearInterval(sessionSweep);
+  hostSecurity.destroy();
+});
+process.once('exit', () => hostSecurity.destroy());
 
 // Express Middleware
 app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: '10mb', parameterLimit: 100 }));
+app.use(hostSessionMiddleware);
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
+
+function sendInternalError(res, action, error) {
+  console.error(`[QuizLAN] ${action} failed:`, error?.message || 'unknown error');
+  return res.status(500).json({ error: 'Request could not be completed.' });
+}
+
+function requireTrustedBrowserOrigin(req, res, next) {
+  if (!isTrustedRequestOrigin(req)) return res.status(403).json({ error: 'Request origin is not trusted.' });
+  next();
+}
+
+function auditRequestIp(req) {
+  return req.ip || req.socket.remoteAddress || 'unknown';
+}
+
+app.get('/api/host/session', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(req.hostSession
+    ? { authenticated: true, csrfToken: req.hostSession.csrfToken, expiresAt: req.hostSession.expiresAt }
+    : {
+      authenticated: false,
+      configured: hostSecurity.configured,
+      initializing: hostSecurity.initializationState === 'initializing',
+      canInitialize: !hostSecurity.configured && isLocalBootstrapRequest(req)
+    });
+});
+
+app.post('/api/host/initialize', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!isLocalBootstrapRequest(req)) {
+    return res.status(403).json({ error: 'Open the Host Panel on the computer running QuizLAN to create its session password.' });
+  }
+  void (async () => {
+    const result = await hostSecurity.initializePassword(req.body?.password, req.body?.confirmation);
+    if (!result.success) return res.status(result.statusCode).json({ error: result.error });
+
+    const { token, session } = hostSecurity.createSession();
+    setHostSessionCookie(res, token, { secure: req.secure });
+    auditHostAction('host_password_initialized');
+    return res.status(201).json({ authenticated: true, csrfToken: session.csrfToken, expiresAt: session.expiresAt });
+  })().catch((error) => sendInternalError(res, 'host-initialize', error));
+});
+
+app.post('/api/host/login', requireTrustedBrowserOrigin, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!hostSecurity.configured) {
+    return res.status(409).json({ error: 'Create the host password from the QuizLAN server computer first.' });
+  }
+
+  const ip = auditRequestIp(req);
+  const rate = hostSecurity.checkLoginRateLimit(ip);
+  if (!rate.allowed) {
+    res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+    return res.status(429).json({ error: 'Too many login attempts. Try again later.' });
+  }
+
+  const valid = await hostSecurity.verifyPassword(req.body?.password);
+  if (!valid) {
+    const failure = hostSecurity.recordLoginFailure(ip);
+    auditHostAction('host_login_failed');
+    if (failure.blocked) res.setHeader('Retry-After', String(failure.retryAfterSeconds));
+    return res.status(failure.blocked ? 429 : 401).json({ error: 'Invalid host password.' });
+  }
+
+  hostSecurity.clearLoginFailures(ip);
+  const { token, session, revokedSessionKeys } = hostSecurity.createSession();
+  disconnectHostSessions(revokedSessionKeys);
+  setHostSessionCookie(res, token, { secure: req.secure });
+  auditHostAction('host_login_succeeded');
+  return res.json({ authenticated: true, csrfToken: session.csrfToken, expiresAt: session.expiresAt });
+});
+
+app.post('/api/host/logout', requireHostRequest, requireTrustedBrowserOrigin, requireHostCsrf, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const sessionKey = req.hostSession.key;
+  hostSecurity.invalidateSession(sessionKey);
+  disconnectHostSessions([sessionKey]);
+  clearHostSessionCookie(res, { secure: req.secure });
+  auditHostAction('host_logout');
+  res.json({ success: true });
+});
 
 // Detect LAN IP Addresses
 function getLocalNetworkAddresses() {
@@ -107,12 +308,13 @@ app.get('/api/network-info', async (req, res) => {
       qrCode: qrCodeDataUrl
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendInternalError(res, 'network-info', err);
   }
 });
 
 // API: List Available Quizzes
-app.get('/api/quizzes', (req, res) => {
+app.get('/api/quizzes', requireHostRequest, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     if (!fs.existsSync(quizzesDir)) {
       return res.json({ quizzes: [] });
@@ -139,12 +341,13 @@ app.get('/api/quizzes', (req, res) => {
 
     res.json({ quizzes });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendInternalError(res, 'quiz-list', err);
   }
 });
 
 // API: Clear uploaded quiz files while preserving the bundled default quiz
-app.delete('/api/quizzes/uploads', (req, res) => {
+app.delete('/api/quizzes/uploads', requireHostRequest, requireTrustedBrowserOrigin, requireHostCsrf, (req, res) => {
+  auditHostAction('quiz_uploads_deleted');
   try {
     if (!fs.existsSync(quizzesDir)) return res.json({ success: true, deletedCount: 0 });
     const uploadedFiles = fs.readdirSync(quizzesDir).filter((file) =>
@@ -155,12 +358,12 @@ app.delete('/api/quizzes/uploads', (req, res) => {
     }
     res.json({ success: true, deletedCount: uploadedFiles.length });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    sendInternalError(res, 'quiz-delete', err);
   }
 });
 
 // API: Load Specific Quiz by Filename
-app.post('/api/quizzes/load', (req, res) => {
+app.post('/api/quizzes/load', requireHostRequest, requireTrustedBrowserOrigin, requireHostCsrf, (req, res) => {
   try {
     const filename = req.body?.filename;
     if (typeof filename !== 'string' || !filename.trim()) {
@@ -168,6 +371,10 @@ app.post('/api/quizzes/load', (req, res) => {
     }
     if (path.extname(filename).toLowerCase() !== '.json') {
       return res.status(400).json({ error: 'Quiz filename must end in .json' });
+    }
+
+    if (filename !== path.basename(filename) || /[\\/]/.test(filename)) {
+      return res.status(400).json({ error: 'Invalid quiz filename.' });
     }
 
     const safeFilename = path.basename(filename);
@@ -185,14 +392,15 @@ app.post('/api/quizzes/load', (req, res) => {
     }
 
     io.to('host_room').emit('host_state_update', quizEngine.getHostState());
+    auditHostAction('quiz_loaded', { filename: safeFilename });
     res.json({ success: true, quiz: quizContent });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendInternalError(res, 'quiz-load', err);
   }
 });
 
 // API: Upload Custom Quiz JSON
-app.post('/api/quizzes/upload', (req, res) => {
+app.post('/api/quizzes/upload', requireHostRequest, requireTrustedBrowserOrigin, requireHostCsrf, (req, res) => {
   try {
     const quizData = req.body;
     const validationError = validateQuizData(quizData, { requireTitle: true });
@@ -217,6 +425,7 @@ app.post('/api/quizzes/upload', (req, res) => {
       return res.status(400).json({ error: result.error || 'Quiz could not be loaded.' });
     }
     if (shouldLoad) io.to('host_room').emit('host_state_update', quizEngine.getHostState());
+    auditHostAction('quiz_uploaded', { filename });
 
     res.json({
       success: true,
@@ -225,12 +434,13 @@ app.post('/api/quizzes/upload', (req, res) => {
       quiz: quizData
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendInternalError(res, 'quiz-upload', err);
   }
 });
 
 // API: Export complete team results as a print-friendly PDF
-app.get('/api/export-results.pdf', async (req, res) => {
+app.get('/api/export-results.pdf', requireHostRequest, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const optionLetter = (index) => {
       if (index === null || index === undefined || !Number.isInteger(Number(index)) || Number(index) < 0) return '';
@@ -396,7 +606,7 @@ app.get('/api/export-results.pdf', async (req, res) => {
     res.setHeader('Content-Length', pdfBuffer.length);
     res.send(pdfBuffer);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    sendInternalError(res, 'results-export', err);
   }
 });
 
@@ -418,25 +628,33 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-// Start Server
-server.listen(PORT, '0.0.0.0', () => {
-  const addresses = getLocalNetworkAddresses();
-  console.log('\n======================================================');
-  console.log('       QuizLAN: OFFLINE REAL-TIME QUIZ PLATFORM       ');
-  console.log('       "One Network. Every Team. Zero Internet."     ');
-  console.log('======================================================');
-  console.log(`Server running on port: ${PORT}`);
-  console.log(`Local Access:          http://localhost:${PORT}`);
-  console.log(`Host Dashboard:        http://localhost:${PORT}/host`);
+export function startServer() {
+  return server.listen(PORT, '0.0.0.0', () => {
+    const addresses = getLocalNetworkAddresses();
+    console.log('\n======================================================');
+    console.log('       QuizLAN: OFFLINE REAL-TIME QUIZ PLATFORM       ');
+    console.log('       "One Network. Every Team. Zero Internet."     ');
+    console.log('======================================================');
+    console.log(`Server running on port: ${PORT}`);
+    console.log(`Local Access:          http://localhost:${PORT}`);
+    console.log(`Host Dashboard:        http://localhost:${PORT}/host`);
 
-  if (addresses.length > 0) {
-    console.log('\nLAN Access Points (Share with participants on same Wi-Fi):');
-    addresses.forEach((addr) => {
-      console.log(`  -> [${addr.interface}] Participant Join: http://${addr.ip}:${PORT}/participant`);
-      console.log(`  -> [${addr.interface}] Stage Projector:  http://${addr.ip}:${PORT}/projector`);
-    });
-  } else {
-    console.log('\n[NOTE] No active external Wi-Fi/LAN interface detected. Connect to Wi-Fi/Router or hotspot.');
-  }
-  console.log('======================================================\n');
-});
+    console.log(`[QuizLAN] Create the session host password on this computer: http://localhost:${PORT}/host`);
+    console.log(`[QuizLAN] Socket.IO trusted origins configured: ${trustedOrigins.size}`);
+
+    if (addresses.length > 0) {
+      console.log('\nLAN Access Points (Share with participants on same Wi-Fi):');
+      addresses.forEach((addr) => {
+        console.log(`  -> [${addr.interface}] Participant Join: http://${addr.ip}:${PORT}/participant`);
+        console.log(`  -> [${addr.interface}] Stage Projector:  http://${addr.ip}:${PORT}/projector`);
+      });
+    } else {
+      console.log('\n[NOTE] No active external Wi-Fi/LAN interface detected. Connect to Wi-Fi/Router or hotspot.');
+    }
+    console.log('======================================================\n');
+  });
+}
+
+export { app, io, server, hostSecurity, trustedOrigins, quizEngine, teamManager };
+
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) startServer();
