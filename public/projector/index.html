@@ -105,19 +105,36 @@
           <span class="projector-correct-label">Correct answer</span>
           <strong id="projectorCorrectAnswerText"></strong>
         </div>
-        <div class="projector-leaders-card">
-          <div class="projector-leaders-heading">
-            <span class="projector-leaders-kicker">Live standings</span>
-            <strong>Leading teams</strong>
-          </div>
-          <div id="projectorLeadersList" class="projector-leaders-list">
-            <span class="projector-leaders-empty">Scores appear as questions are scored.</span>
-          </div>
-        </div>
       </section>
     </main>
 
-    <!-- SECTION 3: GRAND PODIUM & FINALS -->
+    <!-- SECTION 3: LIVE LEADERBOARD (during competition) -->
+    <main id="projectorLiveLeaderboard" class="projector-live-leaderboard glass-panel" style="display: none;">
+      <div class="projector-live-leaderboard-heading">
+        <div>
+          <span class="projector-leaders-kicker">Competition in progress</span>
+          <h2>Live Leaderboard</h2>
+        </div>
+        <span id="projectorLiveLeaderboardCount" class="projector-live-team-count">0 teams</span>
+      </div>
+      <div class="projector-live-table-wrap">
+        <table class="projector-live-table">
+          <thead>
+            <tr>
+              <th scope="col">Position</th>
+              <th scope="col">Team Name</th>
+              <th scope="col">Points</th>
+              <th scope="col">Last Answer</th>
+            </tr>
+          </thead>
+          <tbody id="projectorLiveLeaderboardBody">
+            <tr><td colspan="4" class="projector-live-empty">Team standings will appear as teams join.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+
+    <!-- SECTION 4: GRAND PODIUM & FINALS -->
     <main id="projectorEndedView" class="glass-panel" style="display: none; padding: 60px 40px; text-align: center;">
       <div class="badge badge-yellow" style="font-size: 1rem; padding: 6px 20px; margin-bottom: 20px;">
         <span id="projectorRoundLabel">Competition Concluded</span>
@@ -180,6 +197,9 @@
       <div style="font-family: 'JetBrains Mono', monospace; font-size: 1rem; font-weight: 800; color: var(--primary);" id="projAnsweredCounter">
         Live Responses: 0 Teams Answered
       </div>
+      <button id="projectorLeaderboardToggle" class="button button-primary projector-leaderboard-toggle" type="button" hidden>
+        Leaderboard
+      </button>
     </footer>
   </div>
 

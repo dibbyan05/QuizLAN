@@ -4,6 +4,7 @@ const socket = io();
 let currentProjectorState = null;
 let activeQuestion = null;
 let currentDuration = 15;
+const lastAnswerByTeam = new Map();
 const CIRCUMFERENCE = 2 * Math.PI * 42; // ~263.89
 
 // DOM Elements
@@ -19,6 +20,10 @@ const projectorLobbyCount = document.getElementById('projectorLobbyCount');
 const projectorLobbyGrid = document.getElementById('projectorLobbyGrid');
 
 const projectorQuestionView = document.getElementById('projectorQuestionView');
+const projectorLiveLeaderboard = document.getElementById('projectorLiveLeaderboard');
+const projectorLiveLeaderboardBody = document.getElementById('projectorLiveLeaderboardBody');
+const projectorLiveLeaderboardCount = document.getElementById('projectorLiveLeaderboardCount');
+const projectorLeaderboardToggle = document.getElementById('projectorLeaderboardToggle');
 const projCat = document.getElementById('projCat');
 const projQNum = document.getElementById('projQNum');
 const projRound = document.getElementById('projRound');
@@ -27,7 +32,6 @@ const projQText = document.getElementById('projQText');
 const projOptionsGrid = document.getElementById('projOptionsGrid');
 const projectorCorrectAnswer = document.getElementById('projectorCorrectAnswer');
 const projectorCorrectAnswerText = document.getElementById('projectorCorrectAnswerText');
-const projectorLeadersList = document.getElementById('projectorLeadersList');
 
 const projectorEndedView = document.getElementById('projectorEndedView');
 const podiumFirstName = document.getElementById('podiumFirstName');
@@ -76,8 +80,8 @@ socket.on('timer_tick', (data) => {
 
 socket.on('question_start', (data) => {
   projectorLobby.style.display = 'none';
-  projectorQuestionView.style.display = 'block';
   projectorEndedView.style.display = 'none';
+  showProjectorQuestionView();
   activeQuestion = data.question;
   projectorCorrectAnswer.hidden = true;
   projectorCorrectAnswerText.textContent = '';
@@ -112,6 +116,30 @@ socket.on('team_list_update', (data) => {
   updateProjectorTeams(data);
 });
 
+projectorLeaderboardToggle.addEventListener('click', () => {
+  if (projectorLiveLeaderboard.style.display === 'block') {
+    showProjectorQuestionView();
+  } else {
+    showProjectorLiveLeaderboard();
+  }
+});
+
+function showProjectorQuestionView() {
+  projectorQuestionView.style.display = 'block';
+  projectorLiveLeaderboard.style.display = 'none';
+  projectorTimerRing.style.visibility = 'visible';
+  projectorLeaderboardToggle.textContent = 'Leaderboard';
+  projectorLeaderboardToggle.hidden = false;
+}
+
+function showProjectorLiveLeaderboard() {
+  projectorQuestionView.style.display = 'none';
+  projectorLiveLeaderboard.style.display = 'block';
+  projectorTimerRing.style.visibility = 'hidden';
+  projectorLeaderboardToggle.textContent = 'Back to Question';
+  projectorLeaderboardToggle.hidden = false;
+}
+
 function applyProjectorState(state) {
   if (!state) return;
   currentProjectorState = state;
@@ -121,19 +149,25 @@ function applyProjectorState(state) {
   if (state.status === 'LOBBY') {
     projectorLobby.style.display = 'block';
     projectorQuestionView.style.display = 'none';
+    projectorLiveLeaderboard.style.display = 'none';
     projectorEndedView.style.display = 'none';
+    projectorTimerRing.style.visibility = 'visible';
+    projectorLeaderboardToggle.hidden = true;
     projectorCorrectAnswer.hidden = true;
+    lastAnswerByTeam.clear();
     renderLobbyTeams(state.teams || []);
   } else if (state.status === 'ROUND_ENDED' || state.status === 'QUIZ_ENDED') {
     projectorLobby.style.display = 'none';
     projectorQuestionView.style.display = 'none';
+    projectorLiveLeaderboard.style.display = 'none';
     projectorEndedView.style.display = 'block';
+    projectorLeaderboardToggle.hidden = true;
     renderProjectorEnded(state.leaderboard || state.teams || [], state);
   } else {
     // Question active, locked, reveal, paused
     projectorLobby.style.display = 'none';
-    projectorQuestionView.style.display = 'block';
     projectorEndedView.style.display = 'none';
+    showProjectorQuestionView();
 
     if (state.question) {
       renderProjectorQuestion(state.question);
@@ -240,42 +274,64 @@ function updateProjectorTeams(data) {
   const total = data.teams ? data.teams.length : 0;
   const answered = data.answeredCount || 0;
   projAnsweredCounter.textContent = `Live Responses: ${answered} / ${total} Teams Answered`;
-  renderProjectorLeaders(data.teams || []);
+  renderProjectorLiveLeaderboard(data.teams || []);
 
   if (projectorLobby.style.display === 'block') {
     renderLobbyTeams(data.teams || []);
   }
 }
 
-function renderProjectorLeaders(teams) {
-  if (!projectorLeadersList) return;
-  const leaders = [...teams]
-    .sort((a, b) => (a.rank || Number.MAX_SAFE_INTEGER) - (b.rank || Number.MAX_SAFE_INTEGER) || b.score - a.score)
-    .filter((team, index, sorted) => (team.rank || index + 1) <= 3);
-  projectorLeadersList.replaceChildren();
+function renderProjectorLiveLeaderboard(teams) {
+  if (!projectorLiveLeaderboardBody) return;
 
-  if (!leaders.length) {
-    const empty = document.createElement('span');
-    empty.className = 'projector-leaders-empty';
-    empty.textContent = 'Scores appear as questions are scored.';
-    projectorLeadersList.appendChild(empty);
+  teams.forEach((team) => {
+    if (team.answeredOption !== null && team.answeredOption !== undefined) {
+      lastAnswerByTeam.set(team.id, Number(team.answeredOption));
+    }
+  });
+
+  const orderedTeams = [...teams].sort((a, b) =>
+    (a.rank || Number.MAX_SAFE_INTEGER) - (b.rank || Number.MAX_SAFE_INTEGER) ||
+    (b.score || 0) - (a.score || 0) ||
+    (a.name || '').localeCompare(b.name || '')
+  );
+  projectorLiveLeaderboardCount.textContent = `${orderedTeams.length} ${orderedTeams.length === 1 ? 'team' : 'teams'}`;
+  projectorLiveLeaderboardBody.replaceChildren();
+
+  if (!orderedTeams.length) {
+    const emptyRow = document.createElement('tr');
+    const emptyCell = document.createElement('td');
+    emptyCell.colSpan = 4;
+    emptyCell.className = 'projector-live-empty';
+    emptyCell.textContent = 'Team standings will appear as teams join.';
+    emptyRow.appendChild(emptyCell);
+    projectorLiveLeaderboardBody.appendChild(emptyRow);
     return;
   }
 
-  leaders.forEach((team, index) => {
-    const chip = document.createElement('div');
-    chip.className = 'projector-leader-chip';
-    const rank = document.createElement('span');
-    rank.className = 'projector-leader-rank';
-    rank.textContent = `#${team.rank || index + 1}`;
-    const name = document.createElement('strong');
-    name.className = 'projector-leader-name';
+  orderedTeams.forEach((team, index) => {
+    const row = document.createElement('tr');
+    if ((team.rank || index + 1) <= 3) row.classList.add(`projector-live-rank-${team.rank || index + 1}`);
+
+    const position = document.createElement('td');
+    position.className = 'projector-live-position';
+    position.textContent = String(team.rank || index + 1);
+
+    const name = document.createElement('td');
+    name.className = 'projector-live-team-name';
     name.textContent = team.name || team.id || 'Team';
-    const score = document.createElement('span');
-    score.className = 'projector-leader-score';
-    score.textContent = `${team.score ?? 0} PTS`;
-    chip.append(rank, name, score);
-    projectorLeadersList.appendChild(chip);
+
+    const points = document.createElement('td');
+    points.className = 'projector-live-points';
+    points.textContent = `${team.score ?? 0} pts`;
+
+    const lastAnswer = document.createElement('td');
+    lastAnswer.className = 'projector-live-answer';
+    const optionIndex = lastAnswerByTeam.get(team.id);
+    lastAnswer.textContent = Number.isInteger(optionIndex) ? `Option ${optionLetter(optionIndex)}` : '—';
+
+    row.append(position, name, points, lastAnswer);
+    projectorLiveLeaderboardBody.appendChild(row);
   });
 }
 
@@ -328,7 +384,9 @@ function renderLobbyTeams(teams) {
 function renderProjectorEnded(leaderboard, roundInfo = {}) {
   projectorLobby.style.display = 'none';
   projectorQuestionView.style.display = 'none';
+  projectorLiveLeaderboard.style.display = 'none';
   projectorEndedView.style.display = 'block';
+  projectorLeaderboardToggle.hidden = true;
 
   window.quizAudio.playFanfare();
   const isFinal = !roundInfo.hasNextRound;
