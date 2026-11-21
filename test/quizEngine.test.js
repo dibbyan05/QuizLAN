@@ -52,8 +52,12 @@ async function runTests() {
 
   // Test 3: Answer Sanitization & Security Boundary
   console.log('Test 3: Security - Answer Key Stripping');
-  const quizPath = path.join(__dirname, '..', 'data', 'quizzes', 'quiz.json');
-  const rawQuiz = JSON.parse(fs.readFileSync(quizPath, 'utf8'));
+  const quizzesDir = path.join(__dirname, '..', 'data', 'quizzes');
+  const quizPath = path.join(quizzesDir, 'quiz.json');
+  const availableQuizPath = fs.existsSync(quizPath)
+    ? quizPath
+    : path.join(quizzesDir, fs.readdirSync(quizzesDir).find((file) => file.endsWith('.json')) || 'quiz.json');
+  const rawQuiz = JSON.parse(fs.readFileSync(availableQuizPath, 'utf8'));
 
   const engine = new QuizEngine(teamManager);
   engine.loadQuiz(rawQuiz);
@@ -68,6 +72,7 @@ async function runTests() {
   // Test 4: Quiz Engine State Transitions & Timer
   console.log('Test 4: Lifecycle - Start Quiz -> Question 1 -> Submit Answers');
   assert.strictEqual(engine.status, QuizStatus.LOBBY);
+  teamManager.registrationLocked = true;
 
   const startRes = engine.startQuiz();
   assert.strictEqual(startRes.success, true);
