@@ -26,10 +26,10 @@ echo Starting QuizLAN platform and server...
 start "QuizLAN Server" cmd /k "cd /d "%~dp0" && npm start"
 
 timeout /t 2 /nobreak >nul
-start "" "http://localhost:3000/host"
+start "" "http://localhost:3000/"
 
 echo.
-echo QuizLAN is starting. Keep the QuizLAN Server window open while using it.
+echo QuizLAN is starting on the Landing page. Keep the QuizLAN Server window open while using it.
 echo Other devices on the same Wi-Fi can join using the LAN address shown there.
 echo.
 endlocal

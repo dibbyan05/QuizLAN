@@ -1,13 +1,18 @@
 {
   "name": "quizlan",
   "version": "1.0.0",
+  "productName": "QuizLAN",
   "description": "Offline LAN-Based Multi-Team Real-Time Quiz Platform",
-  "main": "server.js",
+  "main": "desktop/main.js",
   "type": "module",
+  "config": {},
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node test/quizEngine.test.js && node test/security.test.js"
+    "test": "node test/quizEngine.test.js && node test/security.test.js",
+    "desktop": "electron .",
+    "package:desktop": "electron-forge package",
+    "make:desktop": "electron-forge make"
   },
   "keywords": [
     "quiz",
@@ -27,6 +32,9 @@
     "socket.io": "^4.7.5"
   },
   "devDependencies": {
+    "@electron-forge/cli": "^8.0.1",
+    "@electron-forge/maker-squirrel": "^8.0.1",
+    "electron": "^45.4.1",
     "socket.io-client": "^4.8.4"
   }
 }

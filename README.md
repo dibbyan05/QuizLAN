@@ -115,6 +115,11 @@ QuizLAN must listen on the LAN interface for participant and projector devices, 
 npm start
 ```
 
+### Windows desktop app for hosts
+To create the distributable, run `npm install` on the development computer, then run `npm run make:desktop`. Share the complete `out/make/squirrel.windows/x64` folder with the host, not just the setup file. They run `QuizLAN-1.0.0 Setup.exe`; the installer bundles the application and runtime, so the host does not install Node.js/npm or use a command prompt. Launching QuizLAN starts the LAN server and opens the Landing page. Participants join from their phone browsers using the QR code; they do not install the desktop app. The app keeps quiz files in the host’s user profile and stops the server when the app closes.
+
+The first launch may trigger a Windows Firewall prompt. Allow QuizLAN on the trusted Private network so phones on the same Wi-Fi can connect. The installer is currently unsigned; Windows may show a publisher warning until the distributable is signed with the college’s code-signing certificate.
+
 When the server starts, it automatically detects your local Wi-Fi / Ethernet IPv4 address and prints:
 ```text
 ======================================================
