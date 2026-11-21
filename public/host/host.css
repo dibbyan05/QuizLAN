@@ -344,3 +344,9 @@
 .round-file-input::file-selector-button:hover {
   background: var(--primary-dark);
 }
+
+/* Cohesive restrained surfaces for the live host controls. */
+.host-nav, .question-monitor, .teams-panel, .modal-content { border-radius: 14px; }
+.host-timer-box, .submission-tracker, .stat-card { background: #f5f6f1; }
+.host-option-item { border-radius: 10px; }
+.teams-table tr:hover td { background: #f5f7f1; }

@@ -244,3 +244,47 @@ tr:last-child td { border-bottom: 0; }
   .participant-footer { align-items: stretch; flex-direction: column; }
   .participant-footer .button { width: 100%; }
 }
+
+/* QuizLAN visual refresh: calm, paper-like surfaces with a clear green accent. */
+:root {
+  --ink: #202b32;
+  --muted: #68736f;
+  --line: #dfe5df;
+  --surface: #fffefa;
+  --background: #f3f4ee;
+  --primary: #28745f;
+  --primary-dark: #1e5c4b;
+  --success: #28745f;
+  --warning: #ad6a2d;
+  --danger: #b94d4d;
+  --bg-card-hover: #f8f8f2;
+  --border-glow: #b8d4c8;
+  --text-dim: #89928c;
+  --accent-purple: #746b8b;
+  --opt-a: #28745f;
+  --opt-b: #746b8b;
+  --opt-c: #ad6a2d;
+  --opt-d: #477b82;
+  --shadow-lg: 0 14px 38px rgba(32, 43, 50, .07);
+  --shadow-glow: 0 0 0 3px rgba(40, 116, 95, .12);
+}
+
+body { background-image: radial-gradient(ellipse at 50% -25%, #fffefa 0, var(--background) 68%); }
+body::before { opacity: .025; }
+.card, .glass-panel, .portal-card, .network-banner, .host-nav, .teams-panel,
+.question-monitor, .participant-header, .projector-nav, .projector-footer {
+  box-shadow: 0 10px 30px rgba(32, 43, 50, .055);
+}
+.button, .btn { border-radius: 9px; }
+.button-primary, .btn-primary { box-shadow: 0 3px 9px rgba(40, 116, 95, .16); }
+.button:hover, .btn:hover { box-shadow: 0 6px 16px rgba(32, 43, 50, .10); }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 3px solid rgba(40, 116, 95, .42);
+  outline-offset: 3px;
+}
+input, select, textarea { accent-color: var(--primary); }
+::selection { background: #cde2d7; color: #183d32; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

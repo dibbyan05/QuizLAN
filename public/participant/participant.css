@@ -360,3 +360,14 @@
 .first-place .podium-bar { height: 110px; background: linear-gradient(180deg, #f59e0b, #d97706); }
 .second-place .podium-bar { height: 80px; background: linear-gradient(180deg, #94a3b8, #64748b); }
 .third-place .podium-bar { height: 60px; background: linear-gradient(180deg, #ea580c, #c2410c); }
+
+/* Keep the answer screen calm and easy to scan on a phone. */
+.participant-header, .question-card { border-radius: 14px; }
+.option-btn { border-radius: 11px; min-height: 62px; }
+.option-btn:hover:not(:disabled) { background: #f6f8f3; border-color: #a9c8ba; }
+.option-btn.selected { background: #edf5ef; }
+@media (max-width: 520px) {
+  .participant-app { width: min(100% - 24px, 720px); padding-top: 12px; }
+  .question-card { padding: 22px 18px; }
+  .option-btn { padding: 14px; }
+}

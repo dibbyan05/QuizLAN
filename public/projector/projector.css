@@ -286,6 +286,10 @@
   box-shadow: 0 10px 25px rgba(194, 65, 12, 0.2);
 }
 
+.projector-nav, .projector-question-card, .projector-footer { border-radius: 14px; }
+.projector-option-card { border-radius: 12px; box-shadow: 0 3px 12px rgba(32, 43, 50, .035); }
+.projector-option-card.correct { box-shadow: 0 0 0 2px rgba(40, 116, 95, .12); }
+
 @media (max-width: 760px) {
   .projector-question-results { grid-template-columns: 1fr; }
   .projector-leaders-card { align-items: flex-start; flex-direction: column; }
