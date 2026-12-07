@@ -1,55 +1,74 @@
-# QuizLAN 🚀
-### **Offline LAN-Based Multi-Team Real-Time Quiz Platform**
-> *"One Network. Every Team. Zero Internet."*
+# QuizLAN
 
-QuizLAN is a server-authoritative, real-time quiz platform designed to conduct multi-team competitions **completely offline** over a local Wi-Fi router or mobile hotspot. No internet connection, cloud databases, external APIs, or physical buzzer hardware are required.
+**Offline, LAN-based, multi-team real-time quiz platform**
 
----
+> *One Network. Every Team. Zero Internet.*
 
-## 🌟 Key Highlights
-
-- **100% Offline Operation**: Operates strictly within a Local Area Network (LAN). Internet is completely optional.
-- **Server-Authoritative Quiz Engine**: Timers, answer locks, evaluations, and scores are managed solely by the host server. Participant browsers can never tamper with the timing or score calculations.
-- **Answer Key Security**: Correct answers are kept securely on the server and are stripped before questions are broadcast to participant devices.
-- **One Device = One Team**: Designed specifically for team-based competitions (assigns unique IDs like `T01`, `T02`, `T03`).
-- **Zero App Installation**: Participating teams only need a web browser (Chrome, Safari, Firefox, Edge, Android) to connect.
-- **Instant QR Code Joining**: The host automatically displays a local QR code and LAN IP URL so teams can join with a single scan.
-- **Stage Projector / Auditorium View**: Includes a dedicated big-screen mode (`/projector`) with giant synchronized timers, response distribution bars, and an animated 3D podium.
-- **Synthesized Offline Audio FX**: Built-in Web Audio sound engine provides real-time sound effects (ticks, urgent countdown, lock buzzers, correct/wrong chimes, and victory fanfares) without needing external audio files.
-- **PDF Results Export**: Download print-friendly reports with final scores and each team's selected option by round and question.
+QuizLAN is a server-authoritative quiz platform for running live team competitions entirely over a local network. A single host computer runs the quiz, and participants join from their own phones or tablets using nothing more than a web browser. It needs no internet connection, no cloud services, no external APIs, and no physical buzzer hardware, which makes it well suited to college fests, workshops, classrooms, and auditorium events where connectivity is unreliable or unavailable.
 
 ---
 
-## 🏗️ System Architecture
+## Overview
+
+Running a fair, engaging quiz at scale usually means juggling buzzers, scorekeepers, slides, and a stable internet connection. QuizLAN replaces all of that with one lightweight application:
+
+- The **host** controls the quiz from a dashboard.
+- **Teams** answer from their own devices, one device per team.
+- The **audience** follows the action on a big-screen projector view with live timers, response charts, and a final podium.
+
+All timing, answer locking, evaluation, and scoring happen on the host server. Participant browsers only display questions and submit answers, so they cannot influence the outcome.
+
+---
+
+## Key Features
+
+| Feature | Description |
+|---|---|
+| **Fully offline** | Runs on a local Wi-Fi router or laptop hotspot. Internet is optional. |
+| **Server-authoritative engine** | Timers, answer locks, evaluation, and scoring are managed solely by the server. |
+| **Answer key protection** | Correct answers stay on the server and are stripped from questions before they are broadcast. |
+| **One device, one team** | Teams are registered with auto-assigned IDs (`T01`, `T02`, `T03`, …). |
+| **Zero installation for players** | Any modern browser works (Chrome, Safari, Firefox, Edge, Android browsers). |
+| **QR code joining** | The host displays a QR code and LAN URL so teams can join with a single scan. |
+| **Projector / auditorium mode** | A dedicated `/projector` view with a large synchronized timer, live response distribution, and an animated 3D podium. |
+| **Offline sound effects** | A built-in Web Audio engine synthesizes ticks, countdown alerts, lock buzzers, correct/wrong chimes, and victory fanfares with no audio files required. |
+| **PDF results export** | Print-friendly reports with final scores and each team's selected option by round and question. |
+| **Custom quizzes** | Edit the bundled JSON quiz or upload your own through the host dashboard. |
+| **Desktop installer** | A Windows installer lets hosts run QuizLAN without installing Node.js or using a terminal. |
+
+---
+
+## System Architecture
 
 ```text
-                         LOCAL WI-FI NETWORK (ROUTER / HOTSPOT)
-                                       │
-                                       │
-                              ┌────────▼────────┐
-                              │  HOST COMPUTER  │
-                              │                 │
-                              │ Node.js Server  │
-                              │ Express HTTP    │
-                              │ Socket.IO Hub   │
-                              │ Quiz Engine     │
-                              │ Authoritative   │
-                              │      Timer      │
-                              └────────┬────────┘
-                                       │
-          ┌────────────────────────────┼────────────────────────────┐
-          │                            │                            │
-          ▼                            ▼                            ▼
-  ┌───────────────┐            ┌───────────────┐            ┌───────────────┐
-  │ TEAM 1 DEVICE │            │ TEAM 2 DEVICE │            │STAGE PROJECTOR│
-  │  (Smartphone) │            │   (Tablet)    │            │  (Auditorium) │
-  │ /participant  │            │ /participant  │            │  /projector   │
-  └───────────────┘            └───────────────┘            └───────────────┘
+                     LOCAL WI-FI NETWORK (ROUTER / HOTSPOT)
+                                   │
+                          ┌────────▼────────┐
+                          │  HOST COMPUTER  │
+                          │                 │
+                          │ Node.js Server  │
+                          │ Express HTTP    │
+                          │ Socket.IO Hub   │
+                          │ Quiz Engine     │
+                          │ Authoritative   │
+                          │      Timer      │
+                          └────────┬────────┘
+                                   │
+        ┌──────────────────────────┼──────────────────────────┐
+        │                          │                          │
+        ▼                          ▼                          ▼
+┌───────────────┐          ┌───────────────┐          ┌───────────────┐
+│ TEAM 1 DEVICE │          │ TEAM 2 DEVICE │          │STAGE PROJECTOR│
+│  (Smartphone) │          │   (Tablet)    │          │  (Auditorium) │
+│ /participant  │          │ /participant  │          │  /projector   │
+└───────────────┘          └───────────────┘          └───────────────┘
 ```
+
+**Technology stack:** Node.js, Express, Socket.IO, and a vanilla HTML/CSS/JavaScript front end.
 
 ---
 
-## 📁 Directory Structure
+## Project Structure
 
 ```text
 Quiz_LAN/
@@ -59,72 +78,49 @@ Quiz_LAN/
 │   └── quizzes/
 │       └── quiz.json          # Default 10-question technical challenge
 ├── server/
-│   ├── quizEngine.js          # Central quiz lifecycle state machine
+│   ├── quizEngine.js          # Quiz lifecycle state machine
 │   ├── teamManager.js         # Team registration, session tokens & state
 │   ├── timer.js               # Authoritative server countdown timer
 │   ├── evaluator.js           # Answer evaluation and score calculation
 │   └── socket.js              # Real-time WebSocket event dispatcher
 ├── public/
-│   ├── index.html             # Central landing portal & network hub
-│   ├── css/
-│   │   └── common.css         # Futuristic dark glassmorphism design system
-│   ├── js/
-│   │   └── audio.js           # 100% offline synthesized Web Audio FX
+│   ├── index.html             # Landing portal & network hub
+│   ├── css/common.css         # Dark glassmorphism design system
+│   ├── js/audio.js            # Offline synthesized Web Audio FX
 │   ├── host/                  # Quiz Master control dashboard
-│   │   ├── index.html
-│   │   ├── host.css
-│   │   └── host.js
 │   ├── participant/           # Mobile-first team interface
-│   │   ├── index.html
-│   │   ├── participant.css
-│   │   └── participant.js
 │   └── projector/             # Big-screen auditorium display
-│       ├── index.html
-│       ├── projector.css
-│       └── projector.js
 └── test/
     └── quizEngine.test.js     # Automated test suite
 ```
 
 ---
 
-## 🚀 Quick Start Guide
+## Getting Started
 
 ### Prerequisites
-- Node.js (version 18 or newer)
-- A Wi-Fi router or laptop mobile hotspot
 
-### 1. Installation
-In the project directory, run:
+- Node.js 18 or newer
+- A Wi-Fi router or a laptop mobile hotspot
+
+### Installation
+
 ```bash
 npm install
 ```
 
-### Host password
-Start QuizLAN with `npm start`, then open the Host Panel on the same computer at `http://localhost:3000/host`. On the first visit after each server start, create and confirm a host password. The server keeps only its bcrypt hash in memory. The password is cleared when the server stops, so create a new one after restarting QuizLAN. Later visits and temporary Wi-Fi interruptions use the same password; each authenticated login session still expires after inactivity or eight hours, and signing in again replaces the previous host session.
+### Run the server
 
-For safety, first-time password creation is available only from the computer running QuizLAN over `localhost`. Other devices on the LAN can join the quiz and use the projector, but cannot initialize host access. After setup, the host can sign in from a trusted LAN address. The old `QUIZLAN_HOST_PASSWORD_HASH` environment setting is no longer read; remove it from any saved startup configuration.
-
-The server accepts browser origins for its local interface addresses and localhost. If the Host Panel is served through a custom hostname or HTTPS reverse proxy, set `QUIZLAN_TRUSTED_ORIGINS` to a comma-separated list of exact origins (scheme, host, and port), and set `QUIZLAN_TRUST_PROXY=1` only when the server is behind a trusted TLS-terminating proxy.
-
-### LAN firewall
-QuizLAN must listen on the LAN interface for participant and projector devices, so keep the server bound to the host computer and configure its firewall to allow inbound TCP port 3000 only on the Private profile and from the trusted quiz LAN subnet. Do not create a public port-forward for QuizLAN. CORS/origin checks do not replace firewall rules or host authentication.
-
-### 2. Start the Server
 ```bash
 npm start
 ```
 
-### Windows desktop app for hosts
-To create the distributable, run `npm install` on the development computer, then run `npm run make:desktop`. Share the complete `out/make/squirrel.windows/x64` folder with the host, not just the setup file. They run `QuizLAN-1.0.0 Setup.exe`; the installer bundles the application and runtime, so the host does not install Node.js/npm or use a command prompt. Launching QuizLAN starts the LAN server and opens the Landing page. Participants join from their phone browsers using the QR code; they do not install the desktop app. The app keeps quiz files in the host’s user profile and stops the server when the app closes.
+On startup, QuizLAN detects the host's local IPv4 address and prints the access points:
 
-The first launch may trigger a Windows Firewall prompt. Allow QuizLAN on the trusted Private network so phones on the same Wi-Fi can connect. The installer is currently unsigned; Windows may show a publisher warning until the distributable is signed with the college’s code-signing certificate.
-
-When the server starts, it automatically detects your local Wi-Fi / Ethernet IPv4 address and prints:
 ```text
 ======================================================
-       QuizLAN: OFFLINE REAL-TIME QUIZ PLATFORM       
-       "One Network. Every Team. Zero Internet."     
+       QuizLAN: OFFLINE REAL-TIME QUIZ PLATFORM
+       "One Network. Every Team. Zero Internet."
 ======================================================
 Server running on port: 3000
 Local Access:          http://localhost:3000
@@ -138,38 +134,25 @@ LAN Access Points (Share with participants on same Wi-Fi):
 
 ---
 
-## 🎮 Competition Day Workflow
+## Running a Competition
 
-### Step 1: Network Setup
-1. Connect the Host laptop to your Wi-Fi router (internet access is not needed).
-2. Connect all participant devices (smartphones, tablets) to the same Wi-Fi network.
-
-### Step 2: Open Host Dashboard
-On the host laptop, open:
-```text
-http://localhost:3000/host
-```
-*(Or click "Quiz Master (Host)" from the main page at `http://localhost:3000`)*.
-
-### Step 3: Connect Teams
-- Click the **"Join QR Code"** button on the host dashboard (or display the **Stage Projector** at `http://localhost:3000/projector` on a secondary screen/projector).
-- Teams scan the QR code or type the address into their mobile browser (e.g., `http://192.168.1.10:3000/participant`).
-- Teams enter their **Team Name** and join. Unique IDs (`T01`, `T02`, etc.) are assigned automatically.
-
-### Step 4: Run the Competition
-1. **Start Quiz**: Click `🚀 START QUIZ COMPETITION` once all teams have joined.
-2. **Question Countdown**: Questions and 4 options appear on all screens simultaneously. The server timer counts down.
-3. **Answering**: Each team taps their chosen option. The host and projector track live submissions in real-time (`Answered: 4 / 5 Teams`).
-4. **Lock & Evaluation**: When the timer reaches zero, answers lock immediately. The server evaluates all responses against the answer key and calculates scores.
-5. **Answer Reveal**: Displays the correct answer, explanation, response distribution, and points awarded.
-6. **Progression**: Click `Next Question` (or enable `Auto-Advance` in Settings).
-7. **Final Podium**: When the final question ends, the 3D champions podium is displayed, and results can be exported to a multi-page PDF.
+1. **Set up the network.** Connect the host laptop and all participant devices to the same Wi-Fi network. Internet access is not required.
+2. **Open the host dashboard.** On the host computer, go to `http://localhost:3000/host`.
+3. **Connect teams.** Click **Join QR Code** on the dashboard, or show the Stage Projector on a second screen. Teams scan the code or enter the participant URL, type a team name, and join. IDs are assigned automatically.
+4. **Start the quiz.** Click **START QUIZ COMPETITION** once every team has joined.
+5. **Play each question.**
+   - Questions and options appear on all screens simultaneously while the server timer counts down.
+   - Teams tap an option; the host and projector show live submission counts.
+   - When time runs out, answers lock instantly and the server scores every response.
+   - The correct answer, explanation, response distribution, and points awarded are revealed.
+6. **Advance.** Click **Next Question**, or enable **Auto-Advance** in Settings.
+7. **Crown the winners.** After the final question, the animated podium appears and results can be exported as a multi-page PDF.
 
 ---
 
-## 📝 Custom Quiz Format
+## Custom Quiz Format
 
-Quizzes are stored in JSON format inside `data/quizzes/`. You can edit `data/quizzes/quiz.json` or upload custom quiz files directly through the Host Dashboard:
+Quizzes are JSON files stored in `data/quizzes/`. Edit `quiz.json` directly or upload your own from the host dashboard.
 
 ```json
 {
@@ -183,12 +166,7 @@ Quizzes are stored in JSON format inside `data/quizzes/`. You can edit `data/qui
     {
       "id": "Q001",
       "question": "Which protocol is used for secure encrypted communication across the World Wide Web?",
-      "options": [
-        "HTTP",
-        "FTP",
-        "HTTPS",
-        "SMTP"
-      ],
+      "options": ["HTTP", "FTP", "HTTPS", "SMTP"],
       "correctAnswer": 2,
       "marks": 10,
       "duration": 15,
@@ -198,27 +176,85 @@ Quizzes are stored in JSON format inside `data/quizzes/`. You can edit `data/qui
   ]
 }
 ```
-*Note: `correctAnswer` is zero-indexed (`0 = A`, `1 = B`, `2 = C`, `3 = D`).*
+
+> `correctAnswer` is zero-indexed: `0 = A`, `1 = B`, `2 = C`, `3 = D`.
 
 ---
 
-## 🧪 Running Tests
+## Security Model
 
-To verify that the state machine, timers, answer sanitization, and scoring engine work correctly:
+QuizLAN is designed so that the server is the single source of truth.
+
+- **No client-side scoring.** Participant devices never compute scores.
+- **Answer key protection.** `correctAnswer` is never included in the question payload sent to clients.
+- **Strict server timestamping.** Submissions are rejected if `Date.now() > endsAt`.
+- **Session tokens.** Reconnection uses cryptographically generated session tokens stored in `localStorage`, preventing duplicate impersonation.
+
+### Host authentication
+
+- On the first visit after each server start, the host creates and confirms a password at `http://localhost:3000/host`.
+- The server keeps only the bcrypt hash, in memory. The password is cleared when the server stops, so a new one must be created after every restart.
+- First-time password creation is allowed **only from the computer running QuizLAN, over `localhost`**. Other LAN devices can join the quiz and view the projector but cannot initialize host access.
+- After setup, the host can sign in from a trusted LAN address. Sessions expire after inactivity or eight hours, and signing in again replaces the previous host session.
+- The legacy `QUIZLAN_HOST_PASSWORD_HASH` environment variable is no longer read. Remove it from any saved startup configuration.
+
+### Origins and proxies
+
+The server accepts browser origins for its local interface addresses and `localhost`. If the Host Panel is served through a custom hostname or HTTPS reverse proxy:
+
+- Set `QUIZLAN_TRUSTED_ORIGINS` to a comma-separated list of exact origins (scheme, host, and port).
+- Set `QUIZLAN_TRUST_PROXY=1` only when the server sits behind a trusted TLS-terminating proxy.
+
+### Firewall guidance
+
+QuizLAN must listen on the LAN interface so participant and projector devices can connect. Keep the server bound to the host computer and configure its firewall to allow inbound **TCP port 3000 only on the Private network profile and from the trusted quiz subnet**. Do not create a public port-forward. Origin checks do not replace firewall rules or host authentication.
+
+---
+
+## Windows Desktop App for Hosts
+
+Hosts who prefer not to use Node.js or a command prompt can use the packaged desktop app.
+
+**Building the distributable** (on the development computer):
+
+```bash
+npm install
+npm run make:desktop
+```
+
+Share the complete `out/make/squirrel.windows/x64` folder with the host, not just the setup file.
+
+**For the host:**
+
+1. Run `QuizLAN-1.0.0 Setup.exe`. The installer bundles the application and runtime, so Node.js and npm are not needed.
+2. Launch QuizLAN. It starts the LAN server and opens the landing page.
+3. Allow QuizLAN through Windows Firewall on the trusted **Private** network when prompted, so phones on the same Wi-Fi can connect.
+
+Participants still join from their phone browsers via the QR code and never install the app. Quiz files are stored in the host's user profile, and the server stops when the app closes.
+
+> The installer is currently unsigned, so Windows may display a publisher warning until it is signed with a code-signing certificate.
+
+---
+
+## Testing
+
+Verify the state machine, timers, answer sanitization, and scoring engine with:
+
 ```bash
 npm test
 ```
 
 ---
 
-## 🛡️ Security Model
+## Use Cases
 
-- **No Client-Side Scoring**: Participant devices never compute scores.
-- **Answer Key Protection**: `correctAnswer` is never sent in the question payload.
-- **Strict Server Timestamping**: Answer submissions are rejected if `Date.now() > endsAt`.
-- **Session Tokens**: Reconnection uses cryptographically generated session tokens stored in `localStorage` to prevent duplicate impersonation.
+- College technical fests and inter-department contests
+- Classroom and training-session knowledge checks
+- Workshops and corporate events in low-connectivity venues
+- Auditorium quiz shows with a live audience display
 
 ---
 
-## 📜 License
-MIT License - Developed for offline competitions, fests, and workshops.
+## License
+
+Released under the **MIT License**. Developed for offline competitions, fests, and workshops.
